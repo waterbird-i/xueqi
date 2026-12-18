@@ -16,6 +16,7 @@ use std::{
 const FEED: &str = "https://api.github.com/repos/waterbird-i/xueqi/releases/latest";
 const PREFIX: &str = "https://github.com/waterbird-i/xueqi/releases/download/";
 const RELEASES: &str = "https://github.com/waterbird-i/xueqi/releases/latest";
+const TAGS: &str = "https://github.com/waterbird-i/xueqi/releases/tag/";
 const EVERY_MS: u64 = 6 * 3_600_000;
 
 pub fn parse_version(text: &str) -> Option<[u64; 3]> {
@@ -123,6 +124,29 @@ pub fn plan_release(
         page: release["html_url"].as_str().map(str::to_owned),
         download: package.zip(sums),
     })
+}
+
+/// 最新版跳转的落地页只认本仓库的正式版本标签。
+pub fn tag_from_page<'a>(url: &'a str, tags: &str) -> Option<&'a str> {
+    let tag = url.trim().strip_prefix(tags)?;
+    (tag.starts_with('v') && parse_version(tag).is_some()).then_some(tag)
+}
+/// 由同版 SHA256SUMS 拼出与 API 同构的发布信息。文件名要拼进下载地址，只收普通字符。
+pub fn release_from_sums(tag: &str, page: &str, prefix: &str, sums: &str) -> Value {
+    let plain = |n: &String| {
+        n.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    };
+    let assets: Vec<Value> = parse_sums(sums)
+        .into_keys()
+        .filter(plain)
+        .chain(["SHA256SUMS".to_owned()])
+        .map(|name| {
+            let url = format!("{prefix}{tag}/{name}");
+            json!({"name": name, "size": 0, "browser_download_url": url})
+        })
+        .collect();
+    json!({"tag_name": tag, "html_url": page, "assets": assets})
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -249,6 +273,28 @@ fn fetch(url: &str, accept: &str, local: bool) -> io::Result<Vec<u8>> {
         .then_some(out.stdout)
         .ok_or_else(|| io::Error::other("下载失败"))
 }
+// 匿名 API 按出口 IP 每小时限 60 次，共用网络时常被用完。改读网页的最新版跳转与同版校验清单。
+fn latest_from_page(current: &str) -> io::Result<Value> {
+    let out = curl(RELEASES, "text/html", false)
+        .args(["-I", "-w", "\n%{url_effective}"])
+        .stdout(Stdio::piped())
+        .output()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let page = text.lines().last().filter(|_| out.status.success());
+    let (page, tag) = page
+        .and_then(|p| Some((p, tag_from_page(p, TAGS)?)))
+        .ok_or_else(|| io::Error::other("无法获取最新版本"))?;
+    if !is_newer(tag, current) {
+        return Ok(json!({"tag_name": tag}));
+    }
+    let sums = fetch(&format!("{PREFIX}{tag}/SHA256SUMS"), "text/plain", false)?;
+    Ok(release_from_sums(
+        tag,
+        page,
+        PREFIX,
+        &String::from_utf8_lossy(&sums),
+    ))
+}
 fn run(program: &str, args: &[&Path]) -> io::Result<String> {
     let out = hidden(Command::new(program).args(args))
         .stdout(Stdio::piped())
@@ -293,9 +339,14 @@ impl Job {
             let _ = tx.send(Message::Status(s));
         };
         let result = (|| -> io::Result<()> {
-            let body = fetch(&self.feed, "application/vnd.github+json", self.local)?;
-            let release: Value = serde_json::from_slice(&body).map_err(io::Error::other)?;
             let current = env!("CARGO_PKG_VERSION");
+            let release = match fetch(&self.feed, "application/vnd.github+json", self.local)
+                .and_then(|body| serde_json::from_slice(&body).map_err(io::Error::other))
+            {
+                Ok(release) => release,
+                Err(_) if self.prefix.is_some() => latest_from_page(current)?,
+                Err(err) => return Err(err),
+            };
             let prefix = self.prefix.as_deref();
             let plan = plan_release(&release, current, Some(self.flavor), arch(), prefix);
             let Some(plan) = plan else {
