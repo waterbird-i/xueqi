@@ -10,13 +10,13 @@ This independent Rust implementation of [Frostline](https://github.com/waterbird
 
 ## Download and install
 
-[雪栖 v0.3.0](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.0) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/SHA256SUMS)
+[雪栖 v0.3.1](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.1) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/SHA256SUMS)
 
 | Device | Download |
 | --- | --- |
-| macOS · Apple silicon | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-x64.zip) |
-| Windows x64 | [Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-Windows-x64-Setup.exe) · [Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-Windows-x64-Portable.exe) |
+| macOS · Apple silicon | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-macOS-x64.zip) |
+| Windows x64 | [Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-Windows-x64-Setup.exe) · [Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-Windows-x64-Portable.exe) |
 
 - **macOS 13 or later** — Choose `macOS-arm64` on Apple silicon or `macOS-x64` on Intel. Open the DMG, drag **雪栖 Rust** to Applications and double-click the app. You can also open the app extracted from the ZIP.
 - **Windows x64** — Choose `Setup` for a per-user installation or `Portable` to run without installing. WebView2 Runtime and WebGL 2 are required. The portable app can still save preferences.

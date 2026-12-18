@@ -10,13 +10,13 @@
 
 ## 下载和安装
 
-[雪栖 v0.3.0](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.0) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/SHA256SUMS)
+[雪栖 v0.3.1](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.1) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/SHA256SUMS)
 
 | 设备 | 下载 |
 | --- | --- |
-| macOS · Apple 芯片 | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-x64.zip) |
-| Windows x64 | [安装版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-Windows-x64-Setup.exe) · [便携版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-Windows-x64-Portable.exe) |
+| macOS · Apple 芯片 | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-macOS-x64.zip) |
+| Windows x64 | [安装版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-Windows-x64-Setup.exe) · [便携版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.1/Xueqi-0.3.1-Windows-x64-Portable.exe) |
 
 - **macOS 13 或以上** — 打开 DMG，将「雪栖 Rust」拖到「应用程序」，双击打开。也可解压 ZIP 后打开其中的应用。
 - **Windows x64** — 安装版仅为当前用户安装。便携版可直接运行。需要 WebView2 Runtime 和可用的 WebGL 2。
