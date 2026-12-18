@@ -25,6 +25,14 @@
 
 macOS 版仅有临时签名，未经 Apple 公证。本地 Gatekeeper 评估未通过，从网络下载后可能被系统拦截。已在 Apple 芯片 Mac 本地验证启动、退出、重开。Intel 和 Windows 只核过构建和包内容，未做对应真机验证。Windows 包无发布者签名。
 
+### 自动更新
+
+从 v0.3.1 起，雪栖在启动约 1 分钟后检查本仓库的最新 Release，之后每 6 小时检查一次。发现新版本后，会在后台下载对应的安装包，用同一 Release 的 SHA256SUMS 校验，并在退出雪栖时安装。面板底部的「检查更新」和右键菜单的「检查更新…」可随时手动检查。下载完成后点「重启并更新」即可立即换新。关闭「设置 → 自动更新」后，只有手动检查才会下载。
+
+- **macOS** — 新版 ZIP 解压后先核对包标识、版本和签名，再换入原位置。应用所在目录不可写时（例如直接从 DMG 运行），只提示前往下载页。
+- **Windows** — 安装版在退出后运行新的安装程序。便携版直接替换原文件。
+- v0.3.0 没有更新入口，需要手动安装一次 v0.3.1，之后的版本就能自动更新了。
+
 ## 互动
 
 - 开启鼠标互动后，慢划取雪，快划每笔最多掠去约 6 个逻辑点。抓起独立雪球可以堆叠，三颗组成雪人。面板的「派出铲雪车」会清掉铲刃碰到的独立球和雪人，正在拖动的球和未完成的两层堆受保护。
@@ -37,7 +45,7 @@ macOS 版仅有临时签名，未经 Apple 公证。本地 Gatekeeper 评估未�
 
 ```sh
 cargo fetch --locked
-cargo test --locked --lib --test home --test slope --test interaction --test surfaces
+cargo test --locked --lib --test home --test slope --test interaction --test surfaces --test update --test installer
 cargo run --locked --bin xueqi-rust
 ```
 

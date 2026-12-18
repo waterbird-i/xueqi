@@ -552,6 +552,7 @@ void xq_menu(bool enabled, bool snoozed) {
     }
     menuAction(contextMenu, @"开启降雪", @"enabled", @"").state = enabled ? NSControlStateValueOn : NSControlStateValueOff;
     [contextMenu addItem:NSMenuItem.separatorItem];
+    menuAction(contextMenu, @"检查更新…", @"update-check", @"");
     menuAction(contextMenu, @"退出雪栖", @"quit", @"");
 }
 // 验收仅允许当前进程的菜单项，不弹出系统菜单、不投递全局输入。实际 action 仍由 AppKit 路由。

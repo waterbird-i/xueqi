@@ -232,6 +232,29 @@ $$('#snooze-opts button').forEach((b) => b.addEventListener('click', () => {
 $('#wake').addEventListener('click', () => { api.action('wake'); showSnooze(false); toast('已结束暂停 ❄️'); });
 $('#quit').addEventListener('click', () => api.quit());
 
+let update = { phase: 'idle' };
+function renderUpdate(next) {
+  const before = update.phase;
+  update = next || update;
+  const b = $('#update');
+  b.textContent = {
+    checking: '正在检查…',
+    downloading: `正在下载 v${update.version} · ${update.progress || 0}%`,
+    ready: `重启并更新到 v${update.version}`,
+    manual: update.version ? `下载 v${update.version}…` : '前往下载页…',
+    error: '重新检查更新',
+  }[update.phase] || '检查更新';
+  b.disabled = update.phase === 'checking' || update.phase === 'downloading';
+  b.classList.toggle('hot', update.phase === 'ready' || update.phase === 'manual');
+  if (before === update.phase) return;
+  if (update.phase === 'latest') toast('已是最新版本 ✨');
+  if (update.phase === 'error') toast('检查更新失败，请稍后重试');
+  if (update.phase === 'ready') toast(`v${update.version} 已下载，重启即可更新`);
+}
+$('#update').addEventListener('click', () => {
+  api.action({ ready: 'update-install', manual: 'update-page' }[update.phase] || 'update-check');
+});
+
 let toastT = 0;
 function toast(msg) {
   const t = $('#toast');
@@ -396,6 +419,8 @@ receive((packet, parseMs) => {
       PLOW_STEPS = packet.intervals;
       styleId = STYLES.some(s => s.id === packet.style) ? packet.style : STYLES[0].id;
       $('#ver').textContent = 'v' + packet.version + ' · waterbird-i';
+      update = packet.update || update;
+      renderUpdate(update);
       book.init(packet.catalog);
       buildStyles();
       settings = packet.settings;
@@ -412,6 +437,9 @@ receive((packet, parseMs) => {
       break;
     case 'notice':
       toast(packet.text);
+      break;
+    case 'update':
+      renderUpdate(packet);
       break;
     case 'stats':
       stats = packet.stats;

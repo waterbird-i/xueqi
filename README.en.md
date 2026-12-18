@@ -25,6 +25,14 @@ The panel opens on first launch. Use the menu bar or notification area icon, or 
 
 The macOS builds are ad hoc signed and have no Apple notarization. The local Gatekeeper assessment failed, so downloaded copies may be blocked. Local startup, quit and relaunch were tested on Apple silicon. Intel and Windows packages were built and inspected, with native runtime testing still pending. The Windows executables have no publisher signature.
 
+### Automatic updates
+
+Starting with v0.3.1, Xueqi checks this repository's latest release about a minute after launch and every 6 hours after that. When a newer version is available, it downloads the matching package in the background, verifies it against the release's SHA256SUMS, and installs it when you quit. To check at any time, use **检查更新** at the bottom of the panel or **检查更新…** in the icon's right-click menu. Once the download finishes, choose **重启并更新** to update right away. If you turn off **自动更新** in settings, downloads happen only when you check manually.
+
+- **macOS** — The new ZIP is unpacked and its bundle ID, version and signature are checked before it replaces the app in place. If the app's folder is not writable, for example when running straight from the DMG, Xueqi only offers a link to the download page.
+- **Windows** — The installer build runs the new installer after quitting. The portable build replaces its own executable.
+- v0.3.0 has no updater. Install v0.3.1 manually once, and later versions will update automatically.
+
 ## Interaction
 
 - With pointer interaction enabled, a fast sweep skims up to about six logical points per stroke. A slow stroke rolls snow. The plow breaks loose balls and complete snowmen on contact. It leaves held balls and unfinished two-ball stacks alone.
@@ -37,7 +45,7 @@ Use Rust 1.94 or later, Xcode Command Line Tools and Python 3.11 or later. Prepa
 
 ```sh
 cargo fetch --locked
-cargo test --locked --lib --test home --test slope --test interaction --test surfaces
+cargo test --locked --lib --test home --test slope --test interaction --test surfaces --test update --test installer
 cargo run --locked --bin xueqi-rust
 ```
 

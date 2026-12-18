@@ -20,9 +20,9 @@ fn production_default_keys_values_and_per_platform_quality() {
         "enabled":true,"snowfall":0.42,"accumulation":0.5,"wind":0.3,"plowIntervalMin":60,
         "idleBoost":true,"idleOnly":false,"idleThresholdMin":2,"backgroundSnow":true,
         "frost":true,"cursorInteraction":true,"dodo":true,"dodoCharacter":"dodo",
-        "shakeToShed":true,"quality":"high","launchAtLogin":false
+        "shakeToShed":true,"quality":"high","launchAtLogin":false,"autoUpdate":true
     });
-    assert_eq!(expected.as_object().unwrap().len(), 16);
+    assert_eq!(expected.as_object().unwrap().len(), 17);
     assert_eq!(
         serde_json::to_value(Settings::platform(false)).unwrap(),
         expected
@@ -57,6 +57,7 @@ fn all_controls_validate_without_damaging_other_options() {
         "dodo",
         "shakeToShed",
         "launchAtLogin",
+        "autoUpdate",
     ] {
         for v in [true, false] {
             assert!(s.apply(name, &json!(v)));

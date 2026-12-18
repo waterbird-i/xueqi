@@ -11,6 +11,7 @@ use crate::{
     runtime::{Effect, Lifecycle, Store, atomic_write},
     scene::{Command, Scene, Stats},
     surface::{Batch, Receipt, Surface},
+    update::Updater,
     view,
 };
 use serde_json::{Value, json};
@@ -46,11 +47,13 @@ pub struct Desktop {
     suppress: Option<(Point, u64)>,
     canceled_down: bool,
     probe_pointer: Option<Point>,
+    updater: Updater,
 }
 impl Desktop {
     pub fn start(options: Options, instance: Instance) -> io::Result<Self> {
         let mut store = options.load()?;
         let lab = Lab::start(&options, &mut store)?;
+        let updater = Updater::new(&store.root, options.lab.as_deref());
         let isolated = options.lab.map(Sandbox::new);
         let origin = Instant::now();
         let mode = platform::SessionMode::from_options(isolated.is_some(), lab.is_some());
@@ -87,6 +90,7 @@ impl Desktop {
             suppress: None,
             canceled_down: false,
             probe_pointer: None,
+            updater,
         };
         app.sync(true)?;
         app.native
@@ -503,6 +507,20 @@ impl Desktop {
             "hide" => self.show(false, source),
             "enabled" => self.setting("enabled", &json!(!self.store.settings.enabled)),
             "15" | "60" | "tomorrow" => self.action("snooze", &json!(name)),
+            "update-check" => {
+                if !self.panel.shown {
+                    self.show(true, source)
+                }
+                if self.updater.check(true) {
+                    self.send_update()
+                }
+            }
+            "update-install" => {
+                if self.updater.restart() {
+                    return self.command("quit", source);
+                }
+            }
+            "update-page" => self.updater.open_page(),
             "quit" => {
                 // 真实入口已经请求退出。试跑的自动结束时间不能冒充第二次退出，
                 // 否则它会跳过正常告别，也无法证明第一次点击是否成功。
@@ -542,6 +560,12 @@ impl Desktop {
         if let Some(lab) = &mut self.lab {
             lab.finish(now)?
         }
-        self.store.flush()
+        self.store.flush()?;
+        self.updater.finish().map(|_| ())
+    }
+    fn send_update(&mut self) {
+        let mut v = self.updater.status();
+        v["kind"] = json!("update");
+        self.panel_send(v);
     }
 }

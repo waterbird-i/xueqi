@@ -101,6 +101,9 @@ impl Desktop {
             let actions = self.store.tick(wall);
             self.effects(actions);
             self.stats();
+            if self.updater.tick(ms, self.store.settings.auto_update) {
+                self.send_update();
+            }
         }
         if ms >= self.next_instance {
             self.next_instance = ms + 200;

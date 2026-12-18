@@ -64,6 +64,7 @@ pub struct Settings {
     pub shake_to_shed: bool,
     pub quality: Quality,
     pub launch_at_login: bool,
+    pub auto_update: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -93,6 +94,7 @@ impl Settings {
                 Quality::High
             },
             launch_at_login: false,
+            auto_update: true,
         }
     }
     /// 单键容错。损坏的选项不会连带抹掉其余偏好，外部配置副本不能激活系统登录项。
@@ -159,6 +161,7 @@ impl Settings {
                     "dodo" => next.dodo = v,
                     "shakeToShed" => next.shake_to_shed = v,
                     "launchAtLogin" => next.launch_at_login = v,
+                    "autoUpdate" => next.auto_update = v,
                     _ => return false,
                 }
             }

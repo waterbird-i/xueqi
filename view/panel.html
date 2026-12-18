@@ -167,13 +167,17 @@
       </div>
       <div class="card toggles">
         <label class="toggle"><span><b>登录时启动</b><small>登录后自动打开雪栖</small></span><input type="checkbox" data-set="launchAtLogin"><i></i></label>
+        <label class="toggle"><span><b>自动更新</b><small>后台下载新版本，退出时安装</small></span><input type="checkbox" data-set="autoUpdate"><i></i></label>
       </div>
     </section>
   </main>
 
   <footer class="foot">
     <span id="ver">雪栖</span>
-    <button class="link" id="quit">退出雪栖</button>
+    <span class="foot-acts">
+      <button class="link" id="update">检查更新</button>
+      <button class="link" id="quit">退出雪栖</button>
+    </span>
   </footer>
   <div class="toast" id="toast" role="status"></div>
 </div>

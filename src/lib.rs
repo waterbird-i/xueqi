@@ -20,4 +20,5 @@ pub mod settings;
 pub mod snow;
 pub mod stroke;
 pub mod surface;
+pub mod update;
 pub mod view;

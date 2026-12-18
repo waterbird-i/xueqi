@@ -353,7 +353,8 @@ impl Desktop {
         }
         match kind {
             "ready" => {
-                let init = self.panel.init(&self.store, wall_ms());
+                let mut init = self.panel.init(&self.store, wall_ms());
+                init["update"] = self.updater.status();
                 self.panel_send(init);
                 self.panel_send(json!({"kind":"shown","value":self.panel.shown}));
                 self.stats();
@@ -371,11 +372,13 @@ impl Desktop {
                     self.setting(key, &v["value"])
                 }
             }
-            "action" => {
-                if let Some(name) = v["name"].as_str() {
-                    self.action(name, &v["arg"])
+            "action" => match v["name"].as_str() {
+                Some(name) if name.starts_with("update-") => {
+                    self.command(name, PanelSource::PanelButton)?
                 }
-            }
+                Some(name) => self.action(name, &v["arg"]),
+                None => {}
+            },
             "hide" => self.command(kind, PanelSource::PanelEscape)?,
             "quit" => self.command(kind, PanelSource::PanelButton)?,
             "dropZone" => {

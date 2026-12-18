@@ -27,8 +27,19 @@ pub(super) fn configure(enabled: bool, snoozed: bool) {
 fn item(menu: HMENU, flags: u32, id: usize, text: &str) {
     unsafe { AppendMenuW(menu, flags, id, wide(text).as_ptr()) };
 }
-const COMMANDS: [&str; 11] = [
-    "", "show", "bury", "plow", "clear", "wake", "15", "60", "tomorrow", "enabled", "quit",
+const COMMANDS: [&str; 12] = [
+    "",
+    "show",
+    "bury",
+    "plow",
+    "clear",
+    "wake",
+    "15",
+    "60",
+    "tomorrow",
+    "enabled",
+    "quit",
+    "update-check",
 ];
 pub(super) fn menu_state() -> (bool, bool) {
     MENU.get()
@@ -60,6 +71,7 @@ fn make_menu((enabled, snoozed): (bool, bool)) -> Option<HMENU> {
         "开启降雪",
     );
     item(menu, MF_SEPARATOR, 0, "");
+    item(menu, MF_STRING, 11, "检查更新…");
     item(menu, MF_STRING, 10, "退出雪栖");
     Some(menu)
 }
@@ -96,7 +108,7 @@ pub(super) fn selected(index: usize) {
     if let Some(name) = COMMANDS.get(index)
         && !name.is_empty()
     {
-        if !matches!(*name, "show" | "quit") {
+        if !matches!(*name, "show" | "quit" | "update-check") {
             tray::selected_action();
         }
         post(Event::command(name, PanelSource::TrayMenu));
