@@ -53,118 +53,177 @@ fn deep_edges_settle_on_both_sides_and_conserve() {
     }
     assert!(worst < 1.1, "max slope {worst}");
 }
-// Frostline 57347c13 的水平匀速轨迹。独立计算原版每步的命中、取雪区间和 Float32 写回。
-fn reference_cut(depth: f64, speed: f64, inset: f64) -> f64 {
-    let mut heights = vec![depth as f32; (1400. / 2.5) as usize + 1];
-    let frac = ((speed - 310.) / 1550.).clamp(0.045, 0.75);
-    for i in 1..=(800. / 2.5) as usize {
-        let x = 260. + i as f64 * 2.5;
-        let h = heights[(x / 2.5) as usize] as f64;
-        if h <= 0.15 || h + 6. < depth - inset {
-            continue;
+#[test]
+fn fast_sweeps_stay_on_the_dock_segment() {
+    for dir in [-1., 1.] {
+        let mut l = Ledges::new(Area::full(1400., 800.).with_dock(500., 400., 60.));
+        l.ground.h.fill(100.);
+        let mut stroke = Stroke::default();
+        let mut play = Play::default();
+        let mut p = Particles::new(14000, 38298);
+        for i in 0..=8 {
+            stroke.sample(
+                Some(Point::new(700. + dir * i as f64 * 24.5, 730.)),
+                1. / 60.,
+                &mut l,
+                &mut play,
+                &mut p,
+            );
         }
-        let first = ((x - 6.) / 2.5).floor() as usize;
-        let last = ((x + 6.) / 2.5).ceil() as usize;
-        for h in &mut heights[first..=last] {
-            *h = (*h as f64 * (1. - frac)) as f32;
+        let g = &l.ground;
+        let dock = g.spans[1];
+        let edge = if dir > 0. {
+            dock.limit - 5
+        } else {
+            dock.first + 4
+        };
+        assert!(g.h[edge] < 100.);
+        for side in [g.spans[0], g.spans[2]] {
+            for i in side.first..side.limit {
+                assert_eq!(g.h[i], 100., "dir={dir} x={}", g.col(i));
+            }
         }
     }
-    heights.iter().map(|h| (depth - *h as f64) * 2.5).sum()
 }
 
 #[test]
-fn fast_sweeps_match_original_across_depths_speeds_and_rates() {
-    let mut minimum = f64::INFINITY;
-    for depth in [14., 40., 65., 80., 250.] {
-        for speed in [400., 600., 800., 1200., 1600., 2400.] {
-            for inset in [4., depth - 2.] {
-                let expected = reference_cut(depth, speed, inset);
-                assert!(expected > 0.);
-                for hz in [15, 30, 60, 120, 240] {
-                    let mut l = Ledges::new(Area::full(1400., 800.));
-                    let mut stroke = Stroke::default();
-                    let mut play = Play::default();
-                    let mut p = Particles::new(14000, 38298);
-                    l.ground.max_h = 480.;
-                    l.ground.h.fill(depth as f32);
-                    let before = l.ground.actual_mass();
-                    let frames = (800. * hz as f64 / speed).round() as usize;
-                    let dt = 800. / (frames as f64 * speed);
-                    for i in 0..=frames {
-                        let x = 260. + 800. * i as f64 / frames as f64;
-                        stroke.sample(
-                            Some(Point::new(x, 800. - depth + inset)),
+fn fast_sweeps_do_not_reach_across_a_narrow_cover() {
+    for dir in [-1., 1.] {
+        let mut l = Ledges::new(Area::full(1400., 800.));
+        let back = Window {
+            id: 1,
+            rect: Rect::new(100., 450., 1200., 200.),
+            z: 1,
+        };
+        let front = Window {
+            id: 2,
+            rect: Rect::new(699., 350., 2., 200.),
+            z: 0,
+        };
+        l.sync(&[front, back], 0., l.area, 80., 200., &mut vec![]);
+        l.roof_mut(1).unwrap().h.fill(40.);
+        let mut stroke = Stroke::default();
+        let mut play = Play::default();
+        let mut p = Particles::new(14000, 38298);
+        for i in 0..=8 {
+            stroke.sample(
+                Some(Point::new(700. - dir * (202.5 - i as f64 * 25.), 448.)),
+                1. / 60.,
+                &mut l,
+                &mut play,
+                &mut p,
+            );
+        }
+        let r = l.roof(1).unwrap();
+        assert!(r.height(600. - dir * 10.) < 40.);
+        assert_eq!(r.height(600.), 40.);
+        assert_eq!(r.height(600. + dir * CELL), 40.);
+    }
+}
+
+#[test]
+fn fast_sweeps_limit_slope_and_clear_in_stages() {
+    for depth in [4., 8., 40., 80.] {
+        for window in [false, true] {
+            for above in [5., depth / 2., depth - 1.] {
+                let mut l = Ledges::new(Area::full(1400., 800.));
+                let back = Window {
+                    id: 1,
+                    rect: Rect::new(40., 450., 1320., 200.),
+                    z: 0,
+                };
+                if window {
+                    l.sync(&[back], 0., l.area, 100., 200., &mut vec![]);
+                }
+                let id = u64::from(window);
+                let r = l.roof_mut(id).unwrap();
+                r.h.fill(depth as f32);
+                let mut stroke = Stroke::default();
+                let mut play = Play::default();
+                let mut p = Particles::new(14000, 38298);
+                let dt = 1. / 60.;
+                let y = r.y - above;
+                let start = ((400. - r.x) / CELL) as usize;
+                let limit = ((800. - r.x) / CELL) as usize;
+                for pass in 1..=3 {
+                    let mut worst = 0_f32;
+                    for i in 0..=84 {
+                        let dx = i as f64 * 25.;
+                        let cursor = (i <= 24)
+                            .then(|| Point::new(if pass == 2 { 900. - dx } else { 300. + dx }, y));
+                        stroke.sample(cursor, dt, &mut l, &mut play, &mut p);
+                        p.step(
                             dt,
                             &mut l,
-                            &mut play,
-                            &mut p,
+                            Weather {
+                                time: i as f64 * dt,
+                                wind: 0.,
+                                cursor: None,
+                                deposit: 0.,
+                            },
                         );
+                        let r = l.roof_mut(id).unwrap();
+                        r.relax(dt, &mut vec![]);
+                        let left = start - 80;
+                        let right = limit + 80;
+                        worst = r.h[left..right]
+                            .windows(2)
+                            .map(|p| (p[0] - p[1]).abs() / CELL as f32)
+                            .fold(worst, f32::max);
                     }
-                    let cut = before - l.ground.actual_mass();
-                    minimum = minimum.min(cut / expected);
-                    assert!(play.stacks.is_empty());
-                    assert!(p.counts[CLUMP as usize] > 0 && p.counts[POWDER as usize] > 0);
-                    assert!(
-                        (0.95..=1.05).contains(&(cut / expected)),
-                        "depth={depth} speed={speed} hz={hz} inset={inset} cut={cut} expected={expected}"
+                    let r = l.roof(id).unwrap();
+                    let mean = r.h[start..limit].iter().map(|&h| h as f64).sum::<f64>()
+                        / (limit - start) as f64;
+                    let center = r.height(600. - r.x);
+                    println!(
+                        "depth={depth} window={window} above={above} pass={pass} center={center:.6} mean={mean:.6} slope={worst:.6}"
                     );
+                    assert_eq!(p.counts[CLUMP as usize], 0);
+                    assert!(worst <= 0.50001, "slope={worst}");
+                    assert!(play.stacks.is_empty());
+                    if depth <= 8. {
+                        assert!(center < 0.1 && mean < 0.1);
+                        break;
+                    }
+                    let target = if depth == 40. {
+                        [16., 6.4, 0.]
+                    } else {
+                        [32., 12.8, 4.8]
+                    };
+                    assert!((center - target[pass - 1]).abs() < 0.1);
+                    if above != 5. {
+                        break;
+                    }
                 }
             }
         }
     }
-    println!("minimum ratio to Frostline over 300 sweeps: {minimum:.6}");
 }
 
 #[test]
-fn fast_sweeps_expose_thick_window_edges_after_spray_settles() {
-    for depth in [40., 80.] {
-        for speed in [800., 1600.] {
+fn fast_sweeps_scale_with_speed_and_share_one_budget_on_reversal() {
+    for hz in [15, 30, 60, 120, 240] {
+        for speed in [400., 600., 800., 1200., 1500., 2400.] {
             let mut l = Ledges::new(Area::full(1400., 800.));
-            let window = Window {
-                id: 1,
-                rect: Rect::new(100., 400., 1200., 250.),
-                z: 0,
-            };
-            l.sync(&[window], 0., l.area, 100., 200., &mut vec![]);
-            l.list[0].h.fill(depth);
+            l.ground.h.fill(40.);
             let mut stroke = Stroke::default();
             let mut play = Play::default();
             let mut p = Particles::new(14000, 38298);
-            let dt = 1. / 60.;
-            for pass in 1..=2 {
-                let frames = (800. / speed / dt) as usize;
-                for i in 0..=frames + 60 {
-                    let cursor = (i <= frames).then(|| {
-                        let dx = i as f64 * speed * dt;
-                        Point::new(if pass == 1 { 300. + dx } else { 1100. - dx }, 398.)
-                    });
-                    stroke.sample(cursor, dt, &mut l, &mut play, &mut p);
-                    p.step(
-                        dt,
-                        &mut l,
-                        Weather {
-                            time: i as f64 * dt,
-                            wind: 0.,
-                            cursor: None,
-                            deposit: 0.,
-                        },
-                    );
-                    l.list[0].relax(dt, &mut vec![]);
-                }
-                assert_eq!(p.counts[CLUMP as usize], 0);
-                let r = &l.list[0];
-                let peak = r.h[r.span(600.).columns(300., 900.)]
-                    .iter()
-                    .copied()
-                    .fold(0., f32::max);
-                println!("depth={depth} speed={speed} pass={pass} peak={peak:.3}");
-                if speed >= 1600. || pass == 2 {
-                    assert!(
-                        peak < 1.,
-                        "depth={depth} speed={speed} pass={pass} peak={peak}"
-                    );
+            let frames = (600. * hz as f64 / speed).round() as usize;
+            let dt = 600. / (frames as f64 * speed);
+            let expected = 40. * (1. - ((speed - 310.) / 1550.).clamp(0.045, 0.6));
+            for i in 0..=frames * 2 {
+                let x = 900. - i.abs_diff(frames) as f64 * speed * dt;
+                stroke.sample(Some(Point::new(x, 795.)), dt, &mut l, &mut play, &mut p);
+                if i == frames {
+                    assert!((l.ground.height(600.) - expected).abs() < 0.01);
+                    // 模拟回落的雪。同一笔折返时不能再次扣除已用额度。
+                    l.ground.h[(600. / CELL) as usize] += 1.;
                 }
             }
+            assert!((l.ground.height(600.) - expected - 1.).abs() < 0.01);
+            assert!(p.counts[CLUMP as usize] > 0 && p.counts[POWDER as usize] > 0);
+            assert!(play.stacks.is_empty());
         }
     }
 }

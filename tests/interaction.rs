@@ -146,7 +146,8 @@ fn fast_sweep_is_exclusive_and_does_not_dig_under_windows() {
     for x in [250., 252.5, 280., 307.5, 310.] {
         assert_eq!(l.list[1].height(x), 20.);
     }
-    assert!(l.list[1].height(450.) < 6.);
+    let remaining = l.list[1].height(450.);
+    assert!((remaining - 20. * (1. - (720. - 310.) / 1550.)).abs() < 0.01);
 }
 #[test]
 fn disjoint_ledge_and_gap_break_roll() {

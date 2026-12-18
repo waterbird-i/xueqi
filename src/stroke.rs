@@ -6,9 +6,14 @@ use crate::{
     snow::{CELL, Ledges},
 };
 use serde::Serialize;
+use std::collections::BTreeMap;
+mod sweep;
 const DEAD: f64 = 18.;
 const SWEEP: f64 = 380.;
 const EXIT: f64 = 310.;
+const SWEEP_SCALE: f64 = 1550.;
+const SWEEP_LOW: f64 = 0.045;
+const SWEEP_HIGH: f64 = 0.75;
 const START: f64 = 22.;
 const WINDOW: f64 = 0.1;
 const MAX_SAMPLES: usize = 32;
@@ -82,6 +87,8 @@ pub struct Stroke {
     pub swept: Vec<(u64, f64)>,
     pub cursor: Option<Cursor>,
     trail: Vec<Sample>,
+    sweep_roof: Option<u64>,
+    sweeps: BTreeMap<u64, sweep::Sweep>,
     pub sweeping: bool,
     pub starting: bool,
     base: f64,
@@ -98,6 +105,8 @@ impl Default for Stroke {
             swept: vec![],
             cursor: None,
             trail: Vec::with_capacity(MAX_SAMPLES),
+            sweep_roof: None,
+            sweeps: BTreeMap::new(),
             sweeping: false,
             starting: true,
             base: 0.,
@@ -130,6 +139,8 @@ impl Stroke {
         self.stop();
     }
     fn stop(&mut self) {
+        self.sweep_roof = None;
+        self.sweeps.clear();
         self.run = None;
         self.carry = 0.;
     }
@@ -339,45 +350,37 @@ impl Stroke {
         }
         let span = if fast { length } else { dx.abs() };
         let stride = CELL.max(span / 2048.);
+        if fast && self.sweeps.is_empty() {
+            self.sweeps
+                .extend(l.iter().map(|r| (r.id, sweep::Sweep::new(r))));
+        }
+        let frac = ((speed.max(length / dt) - EXIT) / SWEEP_SCALE).clamp(SWEEP_LOW, SWEEP_HIGH);
         let mut d = stride - self.carry;
         while d <= span + 1e-7 {
             let x = prev.x + dx * d / span;
             let y = prev.y + dy * d / span;
             d += stride;
-            let Some(r) = std::iter::once(&l.ground)
+            let mut hit = std::iter::once(&l.ground)
                 .chain(l.list.iter())
-                .find(|r| Play::on_snow(l, r, x - r.x, y, fast))
-            else {
+                .find(|r| Play::on_snow(l, r, x - r.x, y, fast));
+            if fast {
+                hit = hit.or_else(|| {
+                    l.roof(self.sweep_roof?)
+                        .filter(|r| sweep::continues(l, r, x, y, dir))
+                });
+                self.sweep_roof = hit.map(|r| r.id);
+            }
+            let Some(r) = hit else {
                 self.run = None;
                 continue;
             };
             let lx = x - r.x;
             let roof = r.id;
             if fast {
-                let sy = r.surface(lx);
-                // 每个采样点按当前雪深取雪，重叠的轨迹能继续扫开厚雪。
-                let frac = ((speed.max(length / dt) - EXIT) / 1550.).clamp(0.045, 0.75);
-                let mut mass = 0.;
-                let first = ((lx - 6.) / CELL).floor() as usize;
-                let last = (((lx + 6.) / CELL).ceil() as usize).min(r.n() - 1);
-                for i in first..=last {
-                    let r = l.roof(roof).unwrap();
-                    let u = r.col(i);
-                    if r.h[i] > 0. && Play::visible_snow(l, r, u, y) {
-                        mass += l
-                            .roof_mut(roof)
-                            .unwrap()
-                            .scoop(u, u, frac, f64::INFINITY, |_| true);
-                    }
-                }
-                if mass > 0. {
-                    self.swept.push((roof, lx));
-                }
-                if mass > 0.4 {
-                    let vx = (cur.vx * 0.12).clamp(-115., 115.);
-                    let vy = (cur.vy * 0.08).clamp(-35., 35.) - 105.;
-                    p.sweep(x, sy - 2., vx, vy, mass);
-                }
+                self.sweeps
+                    .entry(roof)
+                    .or_insert_with(|| sweep::Sweep::new(r))
+                    .mark(l, r, lx, y, frac);
                 continue;
             }
             if self.run.is_none_or(|r| r.roof != roof) {
@@ -410,6 +413,11 @@ impl Stroke {
                 {
                     self.rolled.push(lx);
                 }
+            }
+        }
+        if fast {
+            for (&id, sweep) in &mut self.sweeps {
+                sweep.apply(l, id, cur, p, &mut self.swept);
             }
         }
         if horizontal && let Some(run) = self.run.as_mut() {
