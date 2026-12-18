@@ -2,6 +2,7 @@
 pub mod companion;
 pub mod desktop;
 pub mod draw;
+pub mod festive;
 pub mod folders;
 pub mod frost;
 pub mod geometry;
@@ -21,5 +22,6 @@ pub mod settings;
 pub mod snow;
 pub mod stroke;
 pub mod surface;
+pub mod tracks;
 pub mod update;
 pub mod view;

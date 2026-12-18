@@ -54,3 +54,20 @@ cargo run --locked --bin xueqi-rust
 - `sh tools/windows-package.sh candidate` 从 macOS 交叉构建，需要 `x86_64-pc-windows-gnu`、Zig 0.14.1 和 NSIS 3.13。确保 `zig` 与 `makensis` 在 PATH 中。
 
 产物位于 `dist/candidate/`，每次重建请改用新的目录名。源码中的动画纹理与图标已备齐，无需重新生成。项目沿用 [MIT 许可证](LICENSE)。原作、素材来源和再分发范围见[归属说明](NOTICE.md)，依赖许可见[第三方声明](packaging/ThirdParty.txt)。
+
+## 圣诞装扮与雪地脚印
+
+本机时间 12 月 20 日至 26 日，雪栖会给伙伴和雪人戴上圣诞帽，在有积雪的窗沿和 Dock 顶挂灯。设置里的「节日装扮」可随时关闭。省电画质下彩灯常亮。脚印全年保留，落雪会慢慢覆盖它们。
+
+打开「用鼠标拨雪」，在主屏底部、Dock 两侧的积雪上慢慢横划滚雪球。每天有一份礼物，滚过埋藏点才会露出来。点击它读当天的短句，平安夜还会解锁「抱紧小礼物」。节日期间可从「图鉴 → 圣诞限定」重播。12 月 24 日晚 6 点以后，主屏上方会有一趟约 3 秒的雪橇。
+
+### 在 Apple 芯片 Mac 上隔离试用
+
+把下面的 `candidate` 换成本次打包目录名。预览脚本默认模拟平安夜 18 点 30 分，每次创建一个独立的 `preview.*` 目录。可点击「来场暴风雪」加快积雪。退出请用菜单栏雪栖图标的右键菜单。
+
+```sh
+sh tools/mac-festive.command dist/candidate
+XQ_FESTIVE_LOCAL=2026-12-25T09:00 sh tools/mac-festive.command dist/candidate
+```
+
+`XQ_FESTIVE_LOCAL` 仅在通过目录校验的 `--lab` 模式生效。它固定节日日期与时段，动画、定时清雪和暂停计时仍使用实际经过的时间。直接双击应用使用真实日期与日常配置。节日回归测试用 `cargo test --locked --test christmas`。

@@ -122,6 +122,10 @@ impl Desktop {
                 self.send_update();
             }
         }
+        if ms >= self.next_holiday {
+            self.next_holiday = ms + 1000 - wall % 1000;
+            self.holidays();
+        }
         if ms >= self.next_instance {
             self.next_instance = ms + 200;
             if self.instance.requested() {
@@ -210,6 +214,9 @@ impl Desktop {
                     self.next_idle = self.next_idle.min((now * 1000.) as u64 + FROST_POLL_MS);
                 }
                 self.native.send(s.web, &text);
+                if m.primary && s.scene.holiday.gift.is_some() {
+                    self.record_gift(id);
+                }
             }
         }
         if let Some(frame) = self.panel.frame(now) {

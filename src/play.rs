@@ -91,6 +91,7 @@ pub struct Drag {
 }
 #[derive(Debug, Default, Clone)]
 pub struct Play {
+    pub festive: bool,
     pub stacks: Vec<Stack>,
     serial: u64,
     next_stack: u64,
@@ -578,6 +579,25 @@ impl Play {
                 && d.snap.is_some_and(|snap| snap.id == s.id)
             {
                 d.snap = None;
+            }
+            if self.festive && s.man() {
+                let head = s.balls[2];
+                for i in 0..12 {
+                    let angle = i as f64 * 2.4;
+                    let before = p.items.len();
+                    p.spark(
+                        head.x,
+                        head.y,
+                        dir * 52. + angle.cos() * 104.,
+                        -88. + angle.sin() * 90.,
+                        11.,
+                        0.85,
+                        r.depth,
+                    );
+                    if let Some(spark) = p.items.get_mut(before) {
+                        spark.tex = 10;
+                    }
+                }
             }
             for b in s.balls {
                 if self.hover == Some(b.id) {

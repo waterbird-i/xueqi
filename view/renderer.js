@@ -106,7 +106,7 @@ export class Renderer {
     // sprites (instanced)
     this.batches = {
       back: new SpriteBatch(4000),
-      ledge: new SpriteBatch(512),
+      ledge: new SpriteBatch(4096),
       front: new SpriteBatch(9000),
       add: new SpriteBatch(1500),
     };
@@ -277,6 +277,7 @@ export class Renderer {
       const tex = points[i], x = points[i+1], y = points[i+2], size = points[i+3];
       const angle = points[i+4], z = points[i+5], alpha = points[i+6];
       if (tex === 9) back.push(x, y, size, size, angle, z, regs[0], 1, 1, 1, alpha);
+      else if (tex === 10) front.push(x, y, size, size, angle, z, this.reg.sparkle, 1, .68, .12, alpha);
       else if (tex === 8) add.push(x, y, size, size, angle, z, this.reg.sparkle, .85, .94, 1, alpha);
       else if (tex === 7) front.push(x, y, size, size, angle, z, this.reg.puff, .86, .88, .92, alpha);
       else front.push(x, y, size, size, angle, z, regs[tex], 1, 1, 1, alpha);

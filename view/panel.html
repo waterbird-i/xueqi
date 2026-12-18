@@ -125,6 +125,10 @@
           <button id="replay"><svg aria-hidden="true"><use href="#i-undo"/></svg>重播</button>
         </div>
       </div>
+      <section id="christmas" hidden aria-label="圣诞限定">
+        <div class="book-heading"><b>圣诞限定</b><span id="gift-count"></span></div>
+        <div id="memories"></div>
+      </section>
       <div class="book-heading"><b>动作图鉴</b><span id="total"></span></div>
       <div id="actions" role="group" aria-label="预览动作"></div>
       <div class="book-footer">
@@ -156,6 +160,10 @@
         <label class="toggle"><span><b>晃动窗口抖落积雪</b><small>快速拖动窗口，看雪花飞散</small></span><input type="checkbox" data-set="shakeToShed"><i></i></label>
       </div>
       <div class="card">
+        <div class="lbl solo"><span id="festive-label">节日装扮</span><em>12 月 20 日至 26 日</em></div>
+        <div class="seg" data-seg="festive" role="group" aria-labelledby="festive-label">
+          <button data-v="auto">自动</button><button data-v="off">关闭</button>
+        </div>
         <div class="lbl solo"><span id="idle-label">无操作多久后视为离开</span></div>
         <div class="seg" data-seg="idleThresholdMin" role="group" aria-labelledby="idle-label">
           <button data-v="1">1 分钟</button><button data-v="2">2 分钟</button><button data-v="5">5 分钟</button><button data-v="10">10 分钟</button>

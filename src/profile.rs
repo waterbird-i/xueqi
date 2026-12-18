@@ -71,7 +71,6 @@ impl Options {
                 || !root.join("home").is_dir()
                 || root.join("home").is_symlink()
                 || home.canonicalize()? != root.join("home")
-                || env::current_dir()?.canonicalize()? != root.join("work")
             {
                 return Err(invalid());
             }
@@ -99,6 +98,14 @@ impl Options {
                 if configured.canonicalize()? != root.join(leaf) {
                     return Err(invalid());
                 }
+            }
+            // Launch Services 从 / 启动。仅在隔离路径全部验证通过后切到已核实的工作目录。
+            #[cfg(target_os = "macos")]
+            if env::current_dir()? == Path::new("/") {
+                env::set_current_dir(root.join("work"))?;
+            }
+            if env::current_dir()?.canonicalize()? != root.join("work") {
+                return Err(invalid());
             }
             let script = script
                 .map(|file| {

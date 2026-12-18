@@ -8,7 +8,8 @@ use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Perch {
-    roof: u64,
+    pub roof: u64,
+    pub walk: Option<super::motion::Walk>,
     ratio: f64,
     from: Point,
     elapsed: f64,
@@ -65,6 +66,7 @@ impl Companion {
             self.events.air = None;
             self.events.perch = Some(Perch {
                 roof: r.id,
+                walk: None,
                 ratio: (p.x - r.x) / r.w,
                 from,
                 elapsed: 0.,
@@ -116,6 +118,7 @@ impl Companion {
             self.events.air = None;
             self.events.perch = Some(Perch {
                 roof: r.id,
+                walk: None,
                 ratio: (spot.x - r.x) / r.w,
                 from: spot,
                 elapsed: 0.14,
@@ -145,6 +148,38 @@ impl Companion {
         let Some(p) = &mut self.events.perch else {
             return;
         };
+        // 先沿窗沿走一小步，再由 seat 校验支撑。窗口平移和缩放只改变世界坐标。
+        self.walking = false;
+        if p.elapsed >= 0.14
+            && let Some(r) = l.roof(p.roof)
+            && self.events.current.is_none_or(|a| a.name == Clip::Idle)
+        {
+            let x = p.ratio * r.w;
+            if p.walk.is_none() && self.time >= self.walk_at && r.height(x) > 0.5 {
+                self.walk_at = self.time + 14.;
+                let to = x + if x < r.w / 2. { 36. } else { -36. };
+                if seat(l, r, r.x + to).is_some_and(|s| (s.x - r.x - to).abs() < 0.01) {
+                    self.dir = (to - x).signum();
+                    p.walk = Some(super::motion::Walk::plan(0, x, to));
+                }
+            }
+            if let Some(w) = &mut p.walk {
+                let step = dt.min(w.duration - w.elapsed);
+                let next = x + (w.to - w.from) * step / w.duration;
+                if r.height(next) > 0.5
+                    && seat(l, r, r.x + next).is_some_and(|s| (s.x - r.x - next).abs() < 0.01)
+                {
+                    p.ratio = next / r.w;
+                    w.elapsed += step;
+                    self.walking = true;
+                    self.events.current = None;
+                    self.events.idle_at = None;
+                }
+                if !self.walking || w.elapsed >= w.duration {
+                    p.walk = None;
+                }
+            }
+        }
         let Some((spot, ledge)) = l
             .roof(p.roof)
             .and_then(|r| seat(l, r, r.x + p.ratio * r.w).map(|s| (s, r.y)))

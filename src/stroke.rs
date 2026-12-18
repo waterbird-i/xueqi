@@ -79,6 +79,8 @@ pub struct Run {
 }
 #[derive(Debug, Clone)]
 pub struct Stroke {
+    pub rolled: Vec<f64>,
+    pub swept: Vec<(u64, f64)>,
     pub cursor: Option<Cursor>,
     trail: Vec<Sample>,
     skimmed: BTreeMap<(u64, usize), (f32, f32)>,
@@ -94,6 +96,8 @@ pub struct Stroke {
 impl Default for Stroke {
     fn default() -> Self {
         Self {
+            rolled: vec![],
+            swept: vec![],
             cursor: None,
             trail: Vec::with_capacity(MAX_SAMPLES),
             skimmed: BTreeMap::new(),
@@ -141,6 +145,8 @@ impl Stroke {
         play: &mut Play,
         p: &mut Particles,
     ) -> Option<Cursor> {
+        self.rolled.clear();
+        self.swept.clear();
         let Some(pos) = pos.filter(|v| dt > 0. && dt <= 0.25 && Play::inside(l, v.x, v.y)) else {
             self.reset();
             return None;
@@ -377,6 +383,9 @@ impl Stroke {
                         l.roof_mut(roof).unwrap().h[i] = next;
                     }
                 }
+                if mass > 0. {
+                    self.swept.push((roof, lx));
+                }
                 if mass > 0.4 {
                     let vx = (cur.vx * 0.12).clamp(-115., 115.);
                     let vy = (cur.vy * 0.08).clamp(-35., 35.) - 105.;
@@ -407,6 +416,14 @@ impl Stroke {
             }
             if !run.sent && run.distance >= START {
                 run.stack = play.roll(l, roof, lx, dir, run.stack, y);
+                if roof == crate::snow::GROUND
+                    && run
+                        .stack
+                        .and_then(|id| play.stack(id))
+                        .is_some_and(|s| (s.lx - lx).abs() < CELL)
+                {
+                    self.rolled.push(lx);
+                }
             }
         }
         if horizontal && let Some(run) = self.run.as_mut() {

@@ -493,10 +493,10 @@ impl Companion {
                 ..Pose::idle(0.)
             };
         }
-        if self.events.perch.is_some() {
+        if let Some(p) = self.events.perch {
             return Pose {
                 shadow_y: self.y(g),
-                ..Pose::idle(0.)
+                ..p.walk.map_or_else(|| Pose::idle(0.), |w| w.pose())
             };
         }
         if let Some(j) = self.jump {

@@ -292,7 +292,13 @@ impl Surface {
         self.next_tick += period * (1 + missed) as f64;
         let delta = now - self.last_tick;
         self.last_tick = now;
-        self.scene.frame_due(delta).map(|delta| (delta, missed))
+        let due = self.scene.frame_due(delta);
+        // 静态雪面不需要在两帧之间按显示器刷新率反复唤醒主线程。
+        if due.is_none() {
+            let remaining = self.scene.idle_period() - self.scene.acc;
+            self.next_tick = self.next_tick.max(now + remaining + 0.0001);
+        }
+        due.map(|delta| (delta, missed))
     }
     pub fn activate(&mut self, now: f64) {
         if self.visible && !self.running {

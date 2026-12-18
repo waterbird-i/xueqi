@@ -17,12 +17,12 @@ const NOW: u64 = 1_798_290_000_000;
 #[test]
 fn production_default_keys_values_and_per_platform_quality() {
     let expected = json!({
-        "enabled":true,"snowfall":0.42,"accumulation":0.5,"wind":0.3,"plowIntervalMin":60,
+        "festive":"auto","enabled":true,"snowfall":0.42,"accumulation":0.5,"wind":0.3,"plowIntervalMin":60,
         "idleBoost":true,"idleOnly":false,"idleThresholdMin":2,"backgroundSnow":true,
         "frost":true,"cursorInteraction":true,"dodo":true,"dodoCharacter":"dodo",
         "shakeToShed":true,"quality":"high","launchAtLogin":false,"autoUpdate":true
     });
-    assert_eq!(expected.as_object().unwrap().len(), 17);
+    assert_eq!(expected.as_object().unwrap().len(), 18);
     assert_eq!(
         serde_json::to_value(Settings::platform(false)).unwrap(),
         expected

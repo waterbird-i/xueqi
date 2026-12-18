@@ -1,4 +1,5 @@
 //! Rust 构造显示列表。宿主的 WebGL 画笔只上传顶点、绘制精灵和返回当前帧的透明边界。
+mod christmas;
 use crate::{
     companion::{
         Companion,
@@ -34,6 +35,8 @@ pub struct Sprite {
 }
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct Actors {
+    #[serde(skip)]
+    pub festive: bool,
     pub sprites: Vec<Sprite>,
     pub pose: Option<Pose>,
 }
@@ -98,6 +101,7 @@ impl Actors {
         let hx = pose.hand_x;
         let hy = pose.hand_y - bounce * (1. - reaching);
         self.shadow(x, y, 65., 9., 0., 0.46);
+        let festive = self.festive;
         let mut part = |name, u: f64, v: f64, size: f64, angle: f64| {
             self.square(
                 name,
@@ -132,6 +136,16 @@ impl Actors {
             62.,
             lean * 0.81 - 0.06,
         );
+        if festive {
+            let angle = lean * 0.81 - 0.06;
+            part(
+                "santa",
+                bx + 4. + 8. * bend - 3. * wind - 4. * angle.cos() + 26. * angle.sin(),
+                by - 19. + 8. * bend - 4. * angle.sin() - 26. * angle.cos(),
+                46.,
+                angle - 0.09,
+            );
+        }
         part("muffler", bx, by + 5. + bend * 3., 59., lean * 0.5);
         if d.held > 0. {
             self.sphere(x + dir * hx, y + hy, d.ball_radius(), -wind, 0.);
@@ -159,12 +173,6 @@ impl Actors {
     fn ink(&mut self, g: &Roof, d: &Companion) {
         let (x, y, dir) = (d.x(g), d.y(g), d.dir);
         let pose = d.ink_pose(g, d.throw_time);
-        if let Some(ReactionKind::Celebrate(a)) = d.reaction.as_ref().map(|r| &r.kind) {
-            let fade = ((2.34 - a.arrived) / 0.5).min(1.);
-            for &foot in &a.prints {
-                self.shadow(g.x + foot, g.crust(foot), 11., 3., 0., 0.44 * fade);
-            }
-        }
         if pose.original.is_none_or(|f| f.name == Original::Idle) {
             self.shadow(
                 x + dir * pose.x * SCALE,
@@ -202,6 +210,9 @@ impl Actors {
                     );
                 }
             }
+        }
+        if self.festive {
+            self.ink_hat(&pose, x, y, dir);
         }
         self.pose = Some(pose);
     }
@@ -284,7 +295,7 @@ impl Actors {
                     1.,
                 );
                 self.square(
-                    "hat",
+                    if self.festive { "santa" } else { "hat" },
                     Point::new(head.x - head.r * 0.11, head.y - head.r * 1.06),
                     head.r * 2.25 * pop,
                     z,
@@ -362,6 +373,19 @@ impl Actors {
             WHITE,
             false,
         );
+        if self.festive {
+            self.paint(
+                "trim",
+                at(32., 18.),
+                64. * s * dir,
+                36. * s,
+                c.tilt,
+                z,
+                1.,
+                WHITE,
+                false,
+            );
+        }
         for x in [13.5, 45.] {
             self.square(
                 "wheel",
@@ -604,7 +628,7 @@ impl Painter {
         }
         self.strip.clear();
     }
-    fn particles(&mut self, p: &Particles, g: &Roof) {
+    fn particles(&mut self, p: &Particles, g: &Roof, festive: bool) {
         use particles::*;
         for v in &p.items {
             let mut size = v.size as f64;
@@ -642,7 +666,7 @@ impl Painter {
                     a = (1. - k) * (1. - k);
                     size *= 1. - k * 0.5;
                     angle += k;
-                    8
+                    if v.tex == 10 && festive { 10 } else { 8 }
                 }
                 _ => continue,
             };
@@ -687,14 +711,20 @@ impl Painter {
         for r in l.list.iter().rev().chain([g]) {
             self.pile(r, a.w, &mut ranges);
         }
-        self.particles(&s.particles, g);
-        let mut actors = Actors::default();
+        let festive = s.holiday.date.is_some() && s.active && s.settings.enabled && !s.suspended;
+        self.particles(&s.particles, g, festive);
+        let mut actors = Actors {
+            festive,
+            ..Default::default()
+        };
+        actors.snow_details(s);
         actors.winter(l, &s.play, &s.dodo, s.time);
         for c in &s.fleet.cars {
             if let Some(r) = l.roof(c.roof) {
                 actors.plow(r, c);
             }
         }
+        actors.celebration(s);
         Frame {
             seq,
             epoch,

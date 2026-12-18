@@ -10,6 +10,7 @@
 !/examples/retire.rs
 /tools/*
 !/tools/mac-package.sh
+!/tools/mac-festive.command
 !/tools/windows-package.sh
 !/tools/windows-link.sh
 !/tools/x86_64-w64-mingw32-dlltool

@@ -2,6 +2,24 @@ use crate::companion::Character;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Festive {
+    #[default]
+    Auto,
+    Off,
+}
+impl<'de> Deserialize<'de> for Festive {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Ok(Self::from_value(&Value::deserialize(d)?))
+    }
+}
+impl Festive {
+    fn from_value(v: &Value) -> Self {
+        if v == "off" { Self::Off } else { Self::Auto }
+    }
+}
+
 pub const APP_ID: &str = "io.github.waterbird-i.xueqi.rust";
 pub const APP_NAME: &str = "雪栖 Rust";
 pub const PLOW_INTERVALS: [u64; 7] = [15, 30, 45, 60, 90, 120, 180];
@@ -48,6 +66,7 @@ impl Quality {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
+    pub festive: Festive,
     pub enabled: bool,
     pub snowfall: f64,
     pub accumulation: f64,
@@ -74,6 +93,7 @@ impl Default for Settings {
 impl Settings {
     pub fn platform(windows: bool) -> Self {
         Self {
+            festive: Festive::Auto,
             enabled: true,
             snowfall: 0.42,
             accumulation: 0.5,
@@ -119,6 +139,7 @@ impl Settings {
                     Character::Dodo
                 }
             }
+            "festive" => next.festive = Festive::from_value(value),
             "quality" => {
                 let Ok(q) = serde_json::from_value(value.clone()) else {
                     return false;
