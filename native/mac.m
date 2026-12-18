@@ -1,5 +1,6 @@
 // Rust 持有窗口编号、输入授权和所有应用状态。此文件只桥接必须在主线程调用的系统对象。
 #import <AppKit/AppKit.h>
+#import <IOKit/pwr_mgt/IOPMLib.h>
 #import <time.h>
 #import <stdio.h>
 #import <string.h>
@@ -1200,7 +1201,29 @@ bool xq_cursor(XPoint *out) {
     return true;
 }
 double xq_idle(void) {
-    return floor(CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType));
+    double seconds = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType);
+    return isfinite(seconds) && seconds >= 0 ? seconds : 0;
+}
+bool xq_display_awake(void) {
+    CFDictionaryRef raw = NULL;
+    if (IOPMCopyAssertionsStatus(&raw) != kIOReturnSuccess || !raw) return true;
+    NSDictionary *status = CFBridgingRelease(raw);
+    return [status[(__bridge NSString *)kIOPMAssertPreventUserIdleDisplaySleep] boolValue];
+}
+bool xq_front_fullscreen(void) {
+    pid_t front = NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier;
+    if (front <= 0 || front == getpid()) return false;
+    for (NSDictionary *d in windowInfo()) {
+        if ([d[(id)kCGWindowOwnerPID] intValue] != front || [d[(id)kCGWindowLayer] intValue] != 0 ||
+            [d[(id)kCGWindowAlpha] doubleValue] < .05) continue;
+        CGRect r;
+        if (!CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)d[(id)kCGWindowBounds], &r)) continue;
+        for (NSScreen *screen in NSScreen.screens) {
+            CGRect bounds = CGDisplayBounds(screenIdentifier(screen));
+            if (CGRectContainsRect(r, CGRectInset(bounds, 1., 1.))) return true;
+        }
+    }
+    return false;
 }
 uint64_t xq_tomorrow(void) {
     NSCalendar *calendar = NSCalendar.currentCalendar;

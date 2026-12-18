@@ -195,7 +195,19 @@ pub(super) fn idle() -> f64 {
     if unsafe { GetLastInputInfo(&mut info) } == 0 {
         return 0.;
     }
-    ((unsafe { GetTickCount64() } as u32).wrapping_sub(info.dwTime) / 1000) as f64
+    (unsafe { GetTickCount64() } as u32).wrapping_sub(info.dwTime) as f64 / 1000.
+}
+pub(super) fn front_fullscreen(displays: &[Display]) -> bool {
+    let hwnd = unsafe { GetForegroundWindow() };
+    if hwnd.is_null() || !visible(hwnd) || matches!(class(hwnd).as_str(), "Progman" | "WorkerW") {
+        return false;
+    }
+    bounds(hwnd).is_some_and(|r| {
+        displays.iter().any(|d| {
+            let b = d.monitor.bounds;
+            r.x <= b.x && r.y <= b.y && r.right() >= b.right() && r.bottom() >= b.bottom()
+        })
+    })
 }
 fn stamp(time: FILETIME) -> u64 {
     ((time.dwHighDateTime as u64) << 32) | time.dwLowDateTime as u64

@@ -1,6 +1,6 @@
 // WebGL2 renderer. Windows are drawn as depth-only occluders, so snow on a window that sits behind
 // another window is hidden exactly where it should be – with one draw call and no CPU clipping.
-import { compile, OCC_VS, OCC_FS, PILE_VS, PILE_FS, SPRITE_VS, SPRITE_FS, FROST_VS, FROST_FS, DOCK_FS } from './gl.js';
+import { compile, OCC_VS, OCC_FS, PILE_VS, PILE_FS, SPRITE_VS, SPRITE_FS, FROST_VS, ICE_FS, FROST_FS, DOCK_FS } from './gl.js';
 import { buildAtlas } from './atlas.js';
 import { inkTilePainter } from './dodoArt.js';
 
@@ -50,6 +50,9 @@ export class Renderer {
     this.occ = compile(gl, OCC_VS, OCC_FS, 'occ');
     this.pile = compile(gl, PILE_VS, PILE_FS, 'pile');
     this.sprite = compile(gl, SPRITE_VS, SPRITE_FS, 'sprite');
+    this.ice = compile(gl, FROST_VS, ICE_FS, 'ice');
+    this.iceTexture = gl.createTexture();
+    this.iceBuffer = gl.createFramebuffer();
     this.frost = compile(gl, FROST_VS, FROST_FS, 'frost');
     this.dock = compile(gl, FROST_VS, DOCK_FS, 'dock');
 
@@ -196,9 +199,34 @@ export class Renderer {
     return { x: x0, y: ch - Math.max(y0, y1), w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
   }
 
+  // 每屏只在可绘区域或画质变化时重建纹理，独立于 Retina 像素比。
+  prepareIce(w, h, battery) {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.iceTexture);
+    if (this.iceW === w && this.iceH === h && this.iceBattery === battery) return;
+    const scale = Math.min(battery ? 0.65 : 1, 2048 / Math.max(w, h));
+    const width = Math.max(1, Math.round(w * scale)), height = Math.max(1, Math.round(h * scale));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.iceBuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.iceTexture, 0);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, width, height);
+    gl.useProgram(this.ice.p);
+    gl.uniform2f(this.ice.u.u_res, w, h);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.draws++;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.enable(gl.BLEND);
+    this.iceW = w; this.iceH = h; this.iceBattery = battery;
+  }
+
   // ------------------------------------------------------------------ frame
   // clip: optional {x0,y0,x1,y1} in DIP. Nothing is drawn outside it (on Windows: the taskbar).
-  render({ windows, piles, ranges, flakes, actors, frost, time, clip, dock, radius }) {
+  render({ windows, piles, ranges, flakes, actors, frost, frostStatic, time, clip, dock, radius }) {
     const gl = this.gl;
     const W = this.W, H = this.H;
     this.draws = 0;
@@ -295,17 +323,25 @@ export class Renderer {
     this.drawBatch(this.batches.add);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
-    // 5) frost creeping in from the corners (of the clip rect: on Windows it grows from above the taskbar)
-    if (frost > 0.004 && (!cp || (cp.w > 0 && cp.h > 0))) {
+    // 5) 每块屏幕独立使用裁剪后的工作区，避开 Windows 任务栏。
+    if (Math.max(frost.amount, frost.weather) > 0.004 && (!cp || (cp.w > 0 && cp.h > 0))) {
       gl.disable(gl.DEPTH_TEST);
-      gl.useProgram(this.frost.p);
-      if (cp) {
-        gl.viewport(cp.x, cp.y, cp.w, cp.h);
-        gl.uniform2f(this.frost.u.u_res, cp.w / this.dpr, cp.h / this.dpr);
-      } else gl.uniform2f(this.frost.u.u_res, W, H);
-      gl.uniform1f(this.frost.u.u_amount, frost);
-      gl.uniform1f(this.frost.u.u_time, time);
       gl.bindVertexArray(this.frostVao);
+      const w = cp ? cp.w / this.dpr : W, h = cp ? cp.h / this.dpr : H;
+      this.prepareIce(w, h, frostStatic);
+      if (cp) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.viewport(cp.x, cp.y, cp.w, cp.h);
+      } else gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.useProgram(this.frost.p);
+      const u = this.frost.u;
+      gl.uniform2f(u.u_res, w, h);
+      gl.uniform1i(u.u_ice, 0);
+      gl.uniform1f(u.u_amount, frost.amount);
+      gl.uniform1f(u.u_weather, frost.weather);
+      gl.uniform1f(u.u_spread, frost.spread);
+      gl.uniform1f(u.u_thaw, frost.thaw);
+      gl.uniform1f(u.u_time, frostStatic ? -1 : time);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       this.draws++;
       if (cp) gl.viewport(0, 0, this.canvas.width, this.canvas.height);

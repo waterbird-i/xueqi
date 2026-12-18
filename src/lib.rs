@@ -3,6 +3,7 @@ pub mod companion;
 pub mod desktop;
 pub mod draw;
 pub mod folders;
+pub mod frost;
 pub mod geometry;
 pub mod hit;
 pub mod lab;

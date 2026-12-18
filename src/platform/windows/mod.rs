@@ -315,6 +315,12 @@ impl Native {
     pub fn cursor(&self) -> Option<Point> {
         screen::cursor()
     }
+    pub fn frost_protection(&self, displays: &[Display]) -> crate::frost::Protection {
+        crate::frost::Protection {
+            display_awake: false,
+            fullscreen: screen::front_fullscreen(displays),
+        }
+    }
     pub fn idle(&self) -> f64 {
         screen::idle()
     }

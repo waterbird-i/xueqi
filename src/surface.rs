@@ -255,6 +255,21 @@ impl Surface {
         }
         self.waiting.as_ref().is_some_and(|f| now - f.sent > 1.8)
     }
+    pub fn sample_idle(&mut self, now: f64, idle: f64) {
+        if self.scene.idle_sec == idle {
+            return;
+        }
+        self.scene.idle_sec = idle;
+        if self.scene.frost.frozen() && !self.scene.frost_at_rest() {
+            self.next_tick = now;
+        }
+        if self.scene.active
+            && (self.scene.target_intensity() > 0.
+                || self.scene.settings.frost && self.scene.idle_factor() > 0.)
+        {
+            self.activate(now);
+        }
+    }
     pub fn due(&mut self, now: f64) -> Option<(f64, u64)> {
         if !self.ready
             || self.recovery.blocked
@@ -267,7 +282,11 @@ impl Surface {
             return None;
         }
         self.callbacks += 1;
-        let period = 1. / self.display.hz.clamp(15., 300.);
+        let period = if self.scene.frost_at_rest() {
+            1. / crate::frost::FROZEN_FPS
+        } else {
+            1. / self.display.hz.clamp(15., 300.)
+        };
         let missed = ((now - self.next_tick).max(0.) / period).floor() as u64;
         self.dropped += missed;
         self.next_tick += period * (1 + missed) as f64;
@@ -295,7 +314,14 @@ impl Surface {
         } = batch;
         debug_assert!(self.waiting.is_none());
         let sample = start.elapsed().as_secs_f64();
-        self.scene.step(dt, self.area, windows, cursor);
+        // 满霜时减少提交次数，但仍按物理步上限推进积雪、车辆和角色。
+        if self.scene.frost_at_rest() && dt > 1. / 15. {
+            let half = dt.min(2. / 15.) / 2.;
+            self.scene.step(half, self.area, windows, cursor);
+            self.scene.step(half, self.area, windows, cursor);
+        } else {
+            self.scene.step(dt, self.area, windows, cursor);
+        }
         if dt > 0. && !self.scene.suspended {
             self.simulations += 1;
         }
@@ -388,7 +414,7 @@ impl Surface {
                     && i.top >= -218.
                     && i.bottom <= 38.
             });
-            if let Some(stats) = self.scene.submitted(frame.dt.min(1. / 15.)) {
+            if let Some(stats) = self.scene.submitted(frame.dt) {
                 self.published_stats = Some(stats);
             }
             if !self.scene.visible() && self.scene.target_intensity() <= 0. {

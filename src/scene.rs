@@ -1,6 +1,7 @@
 //! 单屏独立的世界。平台传入真实 elapsed，只有物理时间步限幅；鼠标判速保留完整时间。
 use crate::{
     companion::{Companion, Request, clips::Clip, motion::ramp},
+    frost::Frost,
     geometry::{Area, Point, Rect, Window},
     hit::{DODO, DragEvent, Input, Target},
     particles::{Cursor, Particles, Weather},
@@ -65,7 +66,8 @@ pub struct Scene {
     pub bury: f64,
     pub bury_level: f64,
     pub clearing: f64,
-    pub frost: f64,
+    pub frost: Frost,
+    pub frost_protection: crate::frost::Protection,
     pub plow_at: f64,
     pub spawn_acc: [f64; 3],
     pub time: f64,
@@ -102,7 +104,8 @@ impl Scene {
             bury: 0.,
             bury_level: 0.,
             clearing: 0.,
-            frost: 0.,
+            frost: Frost::default(),
+            frost_protection: Default::default(),
             plow_at: 0.,
             spawn_acc: [0.; 3],
             time: 0.,
@@ -134,6 +137,12 @@ impl Scene {
             out.max_depth = out.max_depth.max(r.peak);
         }
         out
+    }
+    pub fn frost_at_rest(&self) -> bool {
+        self.frost.frozen()
+            && self.settings.frost
+            && self.idle_sec > self.settings.idle_threshold_min as f64 * 60.
+            && !self.frost_protection.active()
     }
     pub fn idle_factor(&self) -> f64 {
         let th = self.settings.idle_threshold_min as f64 * 60.;
@@ -509,7 +518,7 @@ impl Scene {
             self.bury_level = 0.;
             if !self.active {
                 self.particles.clear();
-                self.frost = 0.;
+                self.frost = Frost::default();
                 self.intensity = 0.;
             }
         }
@@ -645,21 +654,17 @@ impl Scene {
         {
             self.bury_level = (self.bury_level - dt * 0.2).max(0.);
         }
-        let target = if self.settings.frost && self.active && self.clearing <= 0. {
-            (idle * 0.85).max(if self.bury > 0. {
-                0.55
-            } else {
-                self.bury_level * 0.3
-            })
+        if self.settings.frost && self.active && self.clearing <= 0. {
+            self.frost.step(
+                elapsed,
+                self.idle_sec - self.settings.idle_threshold_min as f64 * 60.,
+                self.frost_protection,
+                self.bury > 0.,
+                self.bury_level,
+            );
         } else {
-            0.
-        };
-        let tau = if target > self.frost {
-            if self.bury > 0. { 5. } else { 28. }
-        } else {
-            1.4
-        };
-        self.frost += (target - self.frost) * (1. - (-dt / tau).exp());
+            self.frost = Frost::default();
+        }
     }
     pub fn visible(&self) -> bool {
         self.clearing > 0.
@@ -673,7 +678,7 @@ impl Scene {
             || self.dodo.visible
             || !self.particles.items.is_empty()
             || !self.fleet.cars.is_empty()
-            || self.frost > 0.004
+            || self.frost.visible()
             || self.intensity > 0.002
             || self.ledges.ground.in_flight() > 0.
             || self.ledges.iter().any(|r| r.peak > 0.02)
@@ -693,7 +698,7 @@ impl Scene {
             && self.particles.items.is_empty()
             && self.fleet.cars.is_empty()
             && self.play.stacks.is_empty()
-            && self.frost == 0.
+            && !self.frost.visible()
             && self.clearing <= 0.
             && self.ledges.ground.peak <= 0.02
             && self.ledges.list.is_empty()

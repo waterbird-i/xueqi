@@ -197,32 +197,16 @@ void main() {
   float edge = u_radius - length(d);
   o = vec4(0.0, 0.0, 0.0, smoothstep(-0.5, 0.0, edge));
 }`;
-export const FROST_FS = `#version 300 es
+// 把多层噪声和霜花存入一张与时间、覆盖量无关的纹理。
+export const ICE_FS = `#version 300 es
 precision highp float;
 in vec2 v_p;
 uniform vec2 u_res;
-uniform float u_amount;
-uniform float u_time;
 out vec4 o;
 ${COMMON}
 void main() {
   vec2 p = v_p;
-  float m = min(u_res.x, u_res.y);
-  // nearest corner
-  vec2 c = vec2(p.x < u_res.x * 0.5 ? 0.0 : u_res.x, p.y < u_res.y * 0.5 ? 0.0 : u_res.y);
-  vec2 v = p - c;
-  float r = length(v) / m;
-  vec2 q = min(p, u_res - p) / m;
-  float edgeD = min(q.x, q.y);
-  float n = fbm(p / 85.0);
-  float reach = u_amount * 0.36;
-  float rr = r + (n - 0.5) * 0.14;
-  float cornerMask = 1.0 - smoothstep(reach * 0.62, reach, rr);
-  float edgeReach = u_amount * 0.035;
-  float edgeMask = 1.0 - smoothstep(edgeReach * 0.3, edgeReach + 0.004, edgeD + (n - 0.5) * 0.025);
-  float mask = max(cornerMask, edgeMask * 0.85);
-  if (mask <= 0.002) discard;
-
+  vec2 v = p - step(u_res * 0.5, p) * u_res;
   // ice needles radiating from the corner
   float ang = atan(v.y, v.x);
   float lr = log(length(v) + 12.0);
@@ -233,13 +217,68 @@ void main() {
   float f = fbm(wp);
   float feathers = pow(1.0 - abs(f * 2.0 - 1.0), 11.0);
   float fine = pow(1.0 - abs(vnoise(p / 2.6 + f * 3.0) * 2.0 - 1.0), 16.0);
-  float dense = 1.0 - smoothstep(0.0, max(reach, 0.001), rr);
-  float haze = 0.05 + 0.20 * dense * dense;
-  float a = mask * (haze + 0.42 * feathers + 0.32 * needles * (0.3 + dense) + 0.12 * fine);
-  vec3 col = mix(vec3(0.78, 0.89, 1.0), vec3(1.0), clamp(feathers + needles * 0.6 + fine, 0.0, 1.0));
-  float g = hash12(floor(p / 2.5));
-  float glint = step(0.994, g) * pow(max(0.0, sin(u_time * (0.8 + g * 2.0) + g * 40.0)), 16.0) * mask;
-  col += glint * 1.2;
-  a = clamp(a + glint * 0.5, 0.0, 0.78);
+  o = vec4(fbm(p / 85.0), needles, feathers, fine);
+}`;
+
+export const FROST_FS = `#version 300 es
+precision highp float;
+in vec2 v_p;
+uniform vec2 u_res;
+uniform sampler2D u_ice;
+uniform float u_amount;
+uniform float u_weather;
+uniform float u_spread;
+uniform float u_thaw;
+uniform float u_time;
+out vec4 o;
+${COMMON}
+
+float cornerMask(float amount, float r, float edge, float noise) {
+  float reach = max(0.001, amount * 0.36);
+  float corners = 1.0 - smoothstep(reach * 0.62, reach, r + noise * 0.14);
+  float rim = amount * 0.035;
+  float border = 1.0 - smoothstep(rim * 0.3, rim + 0.004, edge + noise * 0.025);
+  return max(corners, border * 0.85) * smoothstep(0.0, 0.1, amount);
+}
+void main() {
+  vec2 uv = v_p / u_res;
+  vec4 ice = texture(u_ice, vec2(uv.x, 1.0 - uv.y));
+  float noise = ice.r - 0.5;
+  vec2 nearest = min(v_p, u_res - v_p) / min(u_res.x, u_res.y);
+  float r = length(nearest);
+  float edge = min(nearest.x, nearest.y);
+  float corners = cornerMask(u_amount, r, edge, noise);
+  float weather = cornerMask(u_weather, r, edge, noise);
+  vec2 axis = abs(uv * 2.0 - 1.0);
+  float outer = max(axis.x, axis.y);
+  float distanceIn = 1.0 - mix(outer, length(axis) * 0.707107, 0.28);
+  float front = 1.18 * u_spread - 0.035 - distanceIn - noise * 0.19;
+  float cover = smoothstep(-0.07, 0.045, front) * smoothstep(0.0, 0.08, u_spread);
+
+  // 半径用当前屏幕可绘区域的半对角线归一化，保持融化洞为正圆。
+  float radial = length(2.0 * v_p - u_res) / length(u_res);
+  float boundary = radial + noise * 0.095 * smoothstep(0.0, 0.12, radial) - u_thaw * 1.065;
+  float frozen = u_thaw > 0.0 ? smoothstep(-0.016, 0.016, boundary) : 1.0;
+  float rim = u_thaw > 0.0 ? 1.0 - smoothstep(0.0, 0.026, abs(boundary)) : 0.0;
+  float mask = max(weather, max(corners, cover) * frozen);
+  if (mask <= 0.002) discard;
+
+  float dense = 1.0 - smoothstep(0.0, 0.32, r);
+  float crystals = ice.b * 0.56 + ice.g * (0.1 + dense * 0.34) + ice.a * 0.12;
+  float lace = 0.065 + 0.2 * dense * dense + crystals;
+  float glass = 0.565 + 0.12 * outer * outer + noise * 0.13 + crystals * (0.11 + 0.32 * outer);
+  float a = max(max(corners, weather) * lace, cover * glass);
+  a = max(weather * lace, a * frozen);
+  vec3 col = mix(vec3(0.74, 0.86, 0.97), vec3(1.0),
+                 clamp(crystals + ice.a * 0.4 + ice.r * 0.22 + rim * 0.7, 0.0, 1.0));
+  if (u_time >= 0.0) {
+    float g = hash12(floor(v_p / 2.5));
+    if (g > 0.994) {
+      float glint = pow(max(0.0, sin(u_time * (0.8 + g * 2.0) + g * 40.0)), 16.0) * mask;
+      col = mix(col, vec3(1.0), glint);
+      a += glint * 0.5;
+    }
+  }
+  a = min(a + rim * mask * 0.1, 0.78);
   o = vec4(col * a, a);
 }`;

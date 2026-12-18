@@ -41,6 +41,8 @@ pub struct Desktop {
     next_edges: u64,
     next_displays: u64,
     next_idle: u64,
+    next_protection: u64,
+    frost_preview: bool,
     next_tick: u64,
     next_instance: u64,
     quit: bool,
@@ -55,6 +57,9 @@ impl Desktop {
         let lab = Lab::start(&options, &mut store)?;
         let updater = Updater::new(&store.root, options.lab.as_deref());
         let isolated = options.lab.map(Sandbox::new);
+        let frost_preview = isolated.is_some()
+            && lab.is_none()
+            && std::env::var("XQ_FROST_PREVIEW").as_deref() == Ok("1");
         let origin = Instant::now();
         let mode = platform::SessionMode::from_options(isolated.is_some(), lab.is_some());
         let native = Native::start(mode, &store.root)?;
@@ -84,6 +89,8 @@ impl Desktop {
             next_edges: 0,
             next_displays: 0,
             next_idle: 0,
+            next_protection: 0,
+            frost_preview,
             next_tick: 0,
             next_instance: 0,
             quit: false,
@@ -104,7 +111,7 @@ impl Desktop {
         app.life.started = wall_ms();
         app.next_edges = armed + 400;
         app.next_displays = armed + 1000;
-        app.next_idle = armed + 1500;
+        app.next_idle = armed + crate::frost::IDLE_POLL_MS;
         app.next_tick = armed + 1000;
         if app.lab.is_some() {
             app.report(
@@ -439,6 +446,14 @@ impl Desktop {
                 Effect::Show => self.show(true, PanelSource::FirstRun),
                 Effect::Panel => self.update_panel(),
                 Effect::Settings => {
+                    if self.surfaces.values().any(|s| {
+                        let previous = &s.scene.settings;
+                        previous.frost != self.store.settings.frost
+                            || previous.idle_threshold_min != self.store.settings.idle_threshold_min
+                    }) {
+                        self.next_idle = 0;
+                        self.next_protection = 0;
+                    }
                     let now = self.now();
                     for s in self.surfaces.values_mut() {
                         s.scene.apply(&self.store.settings);

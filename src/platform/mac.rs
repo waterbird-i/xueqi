@@ -35,6 +35,8 @@ unsafe extern "C" {
     fn xq_left_pressed() -> bool;
     fn xq_tomorrow() -> u64;
     fn xq_idle() -> f64;
+    fn xq_display_awake() -> bool;
+    fn xq_front_fullscreen() -> bool;
     fn xq_create(id: u64, screen: u64, bounds: Rect, html: *const c_char);
     fn xq_close(id: u64);
     fn xq_show(id: u64, bounds: Rect, show: bool, focus: bool, request: Request);
@@ -225,6 +227,14 @@ impl Native {
     }
     pub fn tomorrow(&self) -> u64 {
         unsafe { xq_tomorrow() }
+    }
+    pub fn frost_protection(&self, _displays: &[Display]) -> crate::frost::Protection {
+        unsafe {
+            crate::frost::Protection {
+                display_awake: xq_display_awake(),
+                fullscreen: xq_front_fullscreen(),
+            }
+        }
     }
     pub fn idle(&self) -> f64 {
         unsafe { xq_idle() }

@@ -15,6 +15,7 @@ fn main() {
             .compile("xueqi_native");
         for name in [
             "AppKit",
+            "IOKit",
             "CoreGraphics",
             "QuartzCore",
             "WebKit",

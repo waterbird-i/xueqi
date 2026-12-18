@@ -1,4 +1,5 @@
 use super::*;
+use crate::frost::{FROST_POLL_MS, IDLE_POLL_MS};
 impl Desktop {
     fn health(&mut self) -> io::Result<()> {
         self.inspect();
@@ -75,7 +76,11 @@ impl Desktop {
             self.edges();
         }
         if ms >= self.next_idle {
-            self.next_idle = ms + 1500;
+            let frosted = self
+                .surfaces
+                .values()
+                .any(|s| s.visible && s.scene.frost.visible());
+            self.next_idle = ms + if frosted { FROST_POLL_MS } else { IDLE_POLL_MS };
             let idle = if let Some(l) = &self.lab
                 && l.plan.fixed_desktop
             {
@@ -83,17 +88,29 @@ impl Desktop {
             } else {
                 self.native.idle()
             };
+            let settings = &self.store.settings;
+            let threshold = settings.idle_threshold_min as f64 * 60.;
+            let idle = if self.frost_preview {
+                crate::frost::preview_idle(idle.min(self.now()), threshold)
+            } else {
+                idle
+            };
+            let away = settings.frost && idle > threshold;
+            let protection = if !away || self.fixed() {
+                self.next_protection = 0;
+                Some(Default::default())
+            } else if ms >= self.next_protection {
+                self.next_protection = ms + 1000;
+                Some(self.native.frost_protection(&self.displays))
+            } else {
+                None
+            };
             let now = self.now();
             for s in self.surfaces.values_mut() {
-                if s.scene.idle_sec != idle {
-                    s.scene.idle_sec = idle;
-                    if s.scene.active
-                        && (s.scene.target_intensity() > 0.
-                            || s.scene.settings.frost && s.scene.idle_factor() > 0.)
-                    {
-                        s.activate(now);
-                    }
+                if let Some(protection) = protection {
+                    s.scene.frost_protection = protection;
                 }
+                s.sample_idle(now, idle);
             }
         }
         if ms >= self.next_tick {
@@ -188,6 +205,10 @@ impl Desktop {
                     delay_ack,
                     draw_delay,
                 })?;
+                // 首帧可能落在普通轮询的两个采样点之间，例如手动触发暴风雪。
+                if s.scene.frost.visible() {
+                    self.next_idle = self.next_idle.min((now * 1000.) as u64 + FROST_POLL_MS);
+                }
                 self.native.send(s.web, &text);
             }
         }
