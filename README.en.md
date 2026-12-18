@@ -1,0 +1,39 @@
+# Xueqi Rust · xueqi
+
+[简体中文](README.md) · English · [日本語](README.ja.md)
+
+Snow builds up on the desktop, the Dock and window edges. Roll a snowball with a slow horizontal stroke, stack three to make a snowman, or carry the black-and-white dodo above a window. It lands on the first visible ledge below its feet and follows the window when you move or resize it.
+
+This independent Rust implementation of [Frostline](https://github.com/waterbird-i/Frostline) uses AppKit and Win32 for desktop integration, WebKit or WebView2 for rendering, and Rust for simulation, scheduling, input and settings. The application and build include their own assets and do not read the original repository.
+
+## Install and quit
+
+The following instructions apply to the 0.3.0 candidate packages. Downloads have yet to be published.
+
+- **macOS 13 or later** — Choose `macOS-arm64` on Apple silicon or `macOS-x64` on Intel. Open the DMG, drag **雪栖 Rust** to Applications and double-click the app. You can also open the app extracted from the ZIP.
+- **Windows x64** — Choose `Setup` for a per-user installation or `Portable` to run without installing. WebView2 Runtime and WebGL 2 are required. The portable app can still save preferences.
+
+The panel opens on first launch. Use the menu bar or notification area icon, or launch the app again to reopen it. Right-click the icon and choose **退出雪栖** to quit. Enabling launch at login changes your login settings. Applying a folder icon changes the selected folder.
+
+The macOS builds are ad hoc signed and have no Apple notarization. The local Gatekeeper assessment failed, so downloaded copies may be blocked. Local startup, quit and relaunch were tested on Apple silicon. Intel and Windows packages were built and inspected, with native runtime testing still pending. The Windows executables have no publisher signature.
+
+## Interaction
+
+- With pointer interaction enabled, a fast sweep skims up to about six logical points per stroke. A slow stroke rolls snow. The plow breaks loose balls and complete snowmen on contact. It leaves held balls and unfinished two-ball stacks alone.
+- Each plow uses the maximum snow depth on its route for the entire pass. Separate routes cover the two sides of the Dock, its top and individual windows. A minimum height of about 18 points keeps the vehicle visible on bare ground. Narrow routes scale the vehicle to fit.
+- Grab dodo again in midair to change its path. It needs a clear, supported landing spot. If a window disappears, becomes covered, is minimized or moves off the display, dodo keeps falling. When window geometry is unavailable, the Dock or ground catches it. Displays are independent and drags do not transfer between them.
+
+## Build on macOS
+
+Use Rust 1.94 or later, Xcode Command Line Tools and Python 3.11 or later. Prepare the required Rust targets and fetch the locked dependencies before packaging offline.
+
+```sh
+cargo fetch --locked
+cargo test --locked --lib --test home --test slope --test interaction --test surfaces
+cargo run --locked --bin xueqi-rust
+```
+
+- `sh tools/mac-package.sh candidate` requires `aarch64-apple-darwin` and `x86_64-apple-darwin`.
+- `sh tools/windows-package.sh candidate` cross-compiles for `x86_64-pc-windows-gnu` with Zig 0.14.1 and NSIS 3.13. Put `zig` and `makensis` on PATH.
+
+Look in `dist/candidate/`. Choose a fresh label for each rebuild. Textures and icons are included. See the [MIT license](LICENSE), [credits and asset redistribution notes](NOTICE.md) and [third-party notices](packaging/ThirdParty.txt).

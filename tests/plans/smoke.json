@@ -1,0 +1,107 @@
+{
+  "fixedDesktop": true,
+  "seed": 38298,
+  "prelude": 2,
+  "recordFrames": true,
+  "duration": 10,
+  "actions": [
+    {
+      "at": 0.2,
+      "op": "state"
+    },
+    {
+      "at": 1.4,
+      "op": "verify",
+      "ticket": "first"
+    },
+    {
+      "at": 1.6,
+      "op": "panelShot",
+      "name": "weather"
+    },
+    {
+      "at": 1.8,
+      "op": "capture",
+      "name": "screen"
+    },
+    {
+      "at": 2.2,
+      "op": "verify",
+      "ticket": "book",
+      "selector": "[data-tab=book]",
+      "press": true
+    },
+    {
+      "at": 2.65,
+      "op": "panelShot",
+      "name": "book"
+    },
+    {
+      "at": 3,
+      "op": "verify",
+      "ticket": "kick",
+      "selector": "[data-action=kick]",
+      "press": true
+    },
+    {
+      "at": 4.24,
+      "op": "panelShot",
+      "name": "kick"
+    },
+    {
+      "at": 4.4,
+      "op": "verify",
+      "ticket": "settings",
+      "selector": "[data-tab=settings]",
+      "press": true
+    },
+    {
+      "at": 4.95,
+      "op": "panelShot",
+      "name": "settings"
+    },
+    {
+      "at": 5.2,
+      "op": "verify",
+      "ticket": "folders",
+      "selector": "[data-tab=folders]",
+      "press": true
+    },
+    {
+      "at": 5.8,
+      "op": "panelShot",
+      "name": "folders"
+    },
+    {
+      "at": 6.1,
+      "op": "hide"
+    },
+    {
+      "at": 6.3,
+      "op": "action",
+      "name": "bury"
+    },
+    {
+      "at": 6.7,
+      "op": "delay",
+      "ms": 620
+    },
+    {
+      "at": 7.6,
+      "op": "state"
+    },
+    {
+      "at": 7.9,
+      "op": "capture",
+      "name": "storm"
+    },
+    {
+      "at": 8.3,
+      "op": "lost"
+    },
+    {
+      "at": 9.6,
+      "op": "state"
+    }
+  ]
+}

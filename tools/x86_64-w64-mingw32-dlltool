@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+zig="$XQ_TMP/kit/zig-aarch64-macos-0.14.1/zig"
+if [ ! -x "$zig" ]; then zig=$(command -v zig); fi
+exec "$zig" dlltool "$@"

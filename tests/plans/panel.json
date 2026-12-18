@@ -1,0 +1,557 @@
+{
+  "fixedDesktop": true,
+  "seed": 38298,
+  "skipFirstRun": true,
+  "prelude": 5,
+  "duration": 37.9,
+  "actions": [
+    {
+      "at": 0.15,
+      "op": "show"
+    },
+    {
+      "at": 0.7,
+      "op": "verify",
+      "ticket": "initial",
+      "press": false
+    },
+    {
+      "at": 0.8,
+      "op": "panelShot",
+      "name": "weather"
+    },
+    {
+      "at": 1.15,
+      "op": "verify",
+      "ticket": "book-button",
+      "selector": "#open-book",
+      "press": true
+    },
+    {
+      "at": 1.47,
+      "op": "panelShot",
+      "name": "book"
+    },
+    {
+      "at": 1.75,
+      "op": "verify",
+      "ticket": "choose-idle",
+      "selector": "[data-action=idle]",
+      "press": true
+    },
+    {
+      "at": 2.35,
+      "op": "panelShot",
+      "name": "dodo-idle"
+    },
+    {
+      "at": 2.65,
+      "op": "verify",
+      "ticket": "choose-appear",
+      "selector": "[data-action=appear]",
+      "press": true
+    },
+    {
+      "at": 4.05,
+      "op": "panelShot",
+      "name": "dodo-appear"
+    },
+    {
+      "at": 4.35,
+      "op": "verify",
+      "ticket": "choose-drag_hold",
+      "selector": "[data-action=drag_hold]",
+      "press": true
+    },
+    {
+      "at": 4.7,
+      "op": "panelShot",
+      "name": "dodo-drag_hold"
+    },
+    {
+      "at": 5,
+      "op": "verify",
+      "ticket": "choose-drag_release",
+      "selector": "[data-action=drag_release]",
+      "press": true
+    },
+    {
+      "at": 5.8,
+      "op": "panelShot",
+      "name": "dodo-drag_release"
+    },
+    {
+      "at": 6.1,
+      "op": "verify",
+      "ticket": "choose-exit",
+      "selector": "[data-action=exit]",
+      "press": true
+    },
+    {
+      "at": 6.38,
+      "op": "panelShot",
+      "name": "dodo-exit"
+    },
+    {
+      "at": 6.68,
+      "op": "verify",
+      "ticket": "choose-step",
+      "selector": "[data-action=step]",
+      "press": true
+    },
+    {
+      "at": 6.92,
+      "op": "panelShot",
+      "name": "dodo-step"
+    },
+    {
+      "at": 7.22,
+      "op": "verify",
+      "ticket": "choose-hum",
+      "selector": "[data-action=hum]",
+      "press": true
+    },
+    {
+      "at": 7.51,
+      "op": "panelShot",
+      "name": "dodo-hum"
+    },
+    {
+      "at": 7.81,
+      "op": "verify",
+      "ticket": "choose-hop",
+      "selector": "[data-action=hop]",
+      "press": true
+    },
+    {
+      "at": 8.15,
+      "op": "panelShot",
+      "name": "dodo-hop"
+    },
+    {
+      "at": 8.45,
+      "op": "verify",
+      "ticket": "choose-kick",
+      "selector": "[data-action=kick]",
+      "press": true
+    },
+    {
+      "at": 9.9,
+      "op": "panelShot",
+      "name": "dodo-kick"
+    },
+    {
+      "at": 10.2,
+      "op": "verify",
+      "ticket": "choose-header",
+      "selector": "[data-action=header]",
+      "press": true
+    },
+    {
+      "at": 11.59,
+      "op": "panelShot",
+      "name": "dodo-header"
+    },
+    {
+      "at": 11.89,
+      "op": "verify",
+      "ticket": "choose-spring",
+      "selector": "[data-action=spring]",
+      "press": true
+    },
+    {
+      "at": 13.32,
+      "op": "panelShot",
+      "name": "dodo-spring"
+    },
+    {
+      "at": 13.62,
+      "op": "verify",
+      "ticket": "choose-dodge",
+      "selector": "[data-action=dodge]",
+      "press": true
+    },
+    {
+      "at": 15.2,
+      "op": "panelShot",
+      "name": "dodo-dodge"
+    },
+    {
+      "at": 15.5,
+      "op": "verify",
+      "ticket": "choose-ball",
+      "selector": "[data-action=ball]",
+      "press": true
+    },
+    {
+      "at": 18.6,
+      "op": "panelShot",
+      "name": "dodo-ball"
+    },
+    {
+      "at": 18.9,
+      "op": "verify",
+      "ticket": "choose-celebrate",
+      "selector": "[data-action=celebrate]",
+      "press": true
+    },
+    {
+      "at": 21.8,
+      "op": "panelShot",
+      "name": "dodo-celebrate"
+    },
+    {
+      "at": 22.1,
+      "op": "verify",
+      "ticket": "bird",
+      "selector": "[data-v=bird]",
+      "press": true
+    },
+    {
+      "at": 22.42,
+      "op": "panelShot",
+      "name": "bird"
+    },
+    {
+      "at": 22.8,
+      "op": "verify",
+      "ticket": "bird-idle",
+      "selector": "[data-action=idle]",
+      "press": true
+    },
+    {
+      "at": 23.35,
+      "op": "panelShot",
+      "name": "bird-idle"
+    },
+    {
+      "at": 23.71,
+      "op": "verify",
+      "ticket": "bird-walk",
+      "selector": "[data-action=walk]",
+      "press": true
+    },
+    {
+      "at": 23.94,
+      "op": "panelShot",
+      "name": "bird-walk"
+    },
+    {
+      "at": 24.3,
+      "op": "verify",
+      "ticket": "bird-hold",
+      "selector": "[data-action=hold]",
+      "press": true
+    },
+    {
+      "at": 25.22,
+      "op": "panelShot",
+      "name": "bird-hold"
+    },
+    {
+      "at": 25.58,
+      "op": "verify",
+      "ticket": "bird-throw",
+      "selector": "[data-action=throw]",
+      "press": true
+    },
+    {
+      "at": 26.61,
+      "op": "panelShot",
+      "name": "bird-throw"
+    },
+    {
+      "at": 26.97,
+      "op": "verify",
+      "ticket": "replay",
+      "selector": "#replay",
+      "press": true
+    },
+    {
+      "at": 27.27,
+      "op": "verify",
+      "ticket": "settings",
+      "selector": "[data-tab=settings]",
+      "press": true
+    },
+    {
+      "at": 27.59,
+      "op": "panelShot",
+      "name": "settings"
+    },
+    {
+      "at": 27.82,
+      "op": "verify",
+      "ticket": "setting-27.82",
+      "selector": "[data-v=battery]",
+      "press": true
+    },
+    {
+      "at": 27.96,
+      "op": "verify",
+      "ticket": "setting-27.96",
+      "selector": "[data-v=balanced]",
+      "press": true
+    },
+    {
+      "at": 28.1,
+      "op": "verify",
+      "ticket": "setting-28.10",
+      "selector": "[data-v=high]",
+      "press": true
+    },
+    {
+      "at": 28.24,
+      "op": "verify",
+      "ticket": "setting-28.24",
+      "selector": "[data-v=\"5\"]",
+      "press": true
+    },
+    {
+      "at": 28.38,
+      "op": "verify",
+      "ticket": "setting-28.38",
+      "selector": "[data-set=launchAtLogin]",
+      "press": true
+    },
+    {
+      "at": 28.52,
+      "op": "verify",
+      "ticket": "setting-28.52",
+      "selector": "[data-set=launchAtLogin]",
+      "press": true
+    },
+    {
+      "at": 28.66,
+      "op": "verify",
+      "ticket": "setting-28.66",
+      "selector": "[data-set=shakeToShed]",
+      "press": true
+    },
+    {
+      "at": 28.8,
+      "op": "verify",
+      "ticket": "setting-28.80",
+      "selector": "[data-set=cursorInteraction]",
+      "press": true
+    },
+    {
+      "at": 28.94,
+      "op": "verify",
+      "ticket": "setting-28.94",
+      "selector": "[data-set=frost]",
+      "press": true
+    },
+    {
+      "at": 29.08,
+      "op": "verify",
+      "ticket": "setting-29.08",
+      "selector": "[data-set=backgroundSnow]",
+      "press": true
+    },
+    {
+      "at": 29.22,
+      "op": "verify",
+      "ticket": "setting-29.22",
+      "selector": "[data-set=idleOnly]",
+      "press": true
+    },
+    {
+      "at": 29.36,
+      "op": "verify",
+      "ticket": "setting-29.36",
+      "selector": "[data-set=idleBoost]",
+      "press": true
+    },
+    {
+      "at": 29.5,
+      "op": "verify",
+      "ticket": "folders",
+      "selector": "[data-tab=folders]",
+      "press": true
+    },
+    {
+      "at": 29.82,
+      "op": "panelShot",
+      "name": "folders"
+    },
+    {
+      "at": 30.1,
+      "op": "verify",
+      "ticket": "icon-snowcap",
+      "selector": "#styles button:nth-child(1)",
+      "press": true,
+      "icon": "snowcap"
+    },
+    {
+      "at": 30.41,
+      "op": "verify",
+      "ticket": "icon-lights",
+      "selector": "#styles button:nth-child(2)",
+      "press": true,
+      "icon": "lights"
+    },
+    {
+      "at": 30.72,
+      "op": "verify",
+      "ticket": "icon-gift",
+      "selector": "#styles button:nth-child(3)",
+      "press": true,
+      "icon": "gift"
+    },
+    {
+      "at": 31.03,
+      "op": "verify",
+      "ticket": "icon-cabin",
+      "selector": "#styles button:nth-child(4)",
+      "press": true,
+      "icon": "cabin"
+    },
+    {
+      "at": 31.34,
+      "op": "verify",
+      "ticket": "icon-frost",
+      "selector": "#styles button:nth-child(5)",
+      "press": true,
+      "icon": "frost"
+    },
+    {
+      "at": 31.65,
+      "op": "verify",
+      "ticket": "icon-evergreen",
+      "selector": "#styles button:nth-child(6)",
+      "press": true,
+      "icon": "evergreen"
+    },
+    {
+      "at": 31.96,
+      "op": "verify",
+      "ticket": "icon-candy",
+      "selector": "#styles button:nth-child(7)",
+      "press": true,
+      "icon": "candy"
+    },
+    {
+      "at": 32.27,
+      "op": "verify",
+      "ticket": "icon-gingerbread",
+      "selector": "#styles button:nth-child(8)",
+      "press": true,
+      "icon": "gingerbread"
+    },
+    {
+      "at": 32.58,
+      "op": "pick",
+      "folders": [
+        "风起·雪栖",
+        "室内测试"
+      ]
+    },
+    {
+      "at": 33.41,
+      "op": "verify",
+      "ticket": "decorated",
+      "press": false
+    },
+    {
+      "at": 33.46,
+      "op": "panelShot",
+      "name": "decorated"
+    },
+    {
+      "at": 33.66,
+      "op": "verify",
+      "ticket": "restore-first",
+      "selector": "#folder-list li:first-child .restore",
+      "press": true
+    },
+    {
+      "at": 34.25,
+      "op": "verify",
+      "ticket": "restore-all",
+      "selector": "#restore-all",
+      "press": true
+    },
+    {
+      "at": 34.85,
+      "op": "state"
+    },
+    {
+      "at": 34.85,
+      "op": "verify",
+      "ticket": "snow",
+      "selector": "[data-tab=snow]",
+      "press": true
+    },
+    {
+      "at": 35.3,
+      "op": "verify",
+      "ticket": "slider-1",
+      "selector": "[data-set=snowfall]",
+      "press": false,
+      "value": 1
+    },
+    {
+      "at": 35.4,
+      "op": "verify",
+      "ticket": "slider-0.32",
+      "selector": "[data-set=accumulation]",
+      "press": false,
+      "value": 0.32
+    },
+    {
+      "at": 35.5,
+      "op": "verify",
+      "ticket": "slider-0.49",
+      "selector": "[data-set=wind]",
+      "press": false,
+      "value": 0.49
+    },
+    {
+      "at": 35.6,
+      "op": "verify",
+      "ticket": "slider-4",
+      "selector": "#plow-interval",
+      "press": false,
+      "value": 4
+    },
+    {
+      "at": 35.7,
+      "op": "verify",
+      "ticket": "snooze",
+      "selector": "[data-act=snooze]",
+      "press": true
+    },
+    {
+      "at": 36.02,
+      "op": "verify",
+      "ticket": "tomorrow",
+      "selector": "[data-min=tomorrow]",
+      "press": true
+    },
+    {
+      "at": 36.34,
+      "op": "panelShot",
+      "name": "tomorrow"
+    },
+    {
+      "at": 36.65,
+      "op": "verify",
+      "ticket": "wake",
+      "selector": "#wake",
+      "press": true
+    },
+    {
+      "at": 37,
+      "op": "verify",
+      "ticket": "escape",
+      "selector": null,
+      "press": false,
+      "escape": true
+    },
+    {
+      "at": 37.5,
+      "op": "state"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+# 雪栖 Rust · xueqi
+
+简体中文 · [English](README.en.md) · [日本語](README.ja.md)
+
+雪栖把会累积的雪带到桌面和窗口上。缓慢横划可以滚雪球，快速划过只拨开表层。把雪球叠成雪人，或把黑白 dodo 拖到窗口上方，看它落到最先经过的可见窗沿，随窗口移动和缩放。
+
+这是 [雪栖原版（Frostline）](https://github.com/waterbird-i/Frostline) 的独立 Rust 实现。Rust 负责模拟、输入、设置和调度，AppKit 与 Win32 负责桌面集成。画面由系统 WebKit 或 WebView2 绘制。资源随应用打包，运行和构建均不读取原版目录。
+
+## 安装和退出
+
+请按设备选择对应的 0.3.0 候选包。这里只说明包的用法，尚未发布下载。
+
+| 设备 | 使用方法 |
+| --- | --- |
+| macOS 13 或以上，Apple 芯片 | 选择 `macOS-arm64`。打开 DMG，将「雪栖 Rust」拖到「应用程序」，双击打开。也可解压 ZIP 后打开其中的应用。 |
+| macOS 13 或以上，Intel | 选择 `macOS-x64`，安装步骤相同。 |
+| Windows x64 | 安装版选 `Setup`，仅为当前用户安装。免安装运行选 `Portable`。需要 WebView2 Runtime 和可用的 WebGL 2。 |
+
+首次启动会展开面板。以后从菜单栏或通知区域打开，也可再次启动应用唤起面板。右键单击图标，选择「退出雪栖」。正常模式会保存设置。启用登录时启动、更换文件夹图标会修改真实登录项或选中的文件夹，请先确认目标。便携版也可能写入用户配置。
+
+macOS 候选仅有临时签名，未经 Apple 公证。本地 Gatekeeper 评估未通过，从网络下载后可能被系统拦截。已在 Apple 芯片 Mac 本地验证启动、退出、重开。Intel 和 Windows 只核过构建和包内容，未做对应真机验证。Windows 包无发布者签名。
+
+## 互动
+
+- 开启鼠标互动后，慢划取雪，快划每笔最多掠去约 6 个逻辑点。抓起独立雪球可以堆叠，三颗组成雪人。面板的「派出铲雪车」会清掉铲刃碰到的独立球和雪人，正在拖动的球和未完成的两层堆受保护。
+- Dock 顶和左右地面各有车道，窗沿单独派车。每趟按本段最高雪深等比定高，极薄雪保留约 18 点的车高，窄道按可用宽度缩小。
+- 黑白 dodo 可以在下落途中再抓起。只有脚下、能站稳且未被遮挡的普通窗沿能接住它。窗口消失、最小化、被遮住或移出当前屏幕时会继续下落。取不到窗口几何信息时退回 Dock 或地面。跨屏按各屏处理，不能在不同屏幕间接力拖拽。
+
+## 从源码构建
+
+在 macOS 上准备 Rust 1.94 或更高版本、Xcode 命令行工具和 Python 3.11 或更高版本。打包前准备好所需 Rust 目标，先获取锁定依赖，之后打包使用离线模式。
+
+```sh
+cargo fetch --locked
+cargo test --locked --lib --test home --test slope --test interaction --test surfaces
+cargo run --locked --bin xueqi-rust
+```
+
+- `sh tools/mac-package.sh candidate` 需要 `aarch64-apple-darwin` 和 `x86_64-apple-darwin`。
+- `sh tools/windows-package.sh candidate` 从 macOS 交叉构建，需要 `x86_64-pc-windows-gnu`、Zig 0.14.1 和 NSIS 3.13。确保 `zig` 与 `makensis` 在 PATH 中。
+
+产物位于 `dist/candidate/`，每次重建请改用新的目录名。源码中的动画纹理与图标已备齐，无需重新生成。项目沿用 [MIT 许可证](LICENSE)。原作、素材来源和再分发范围见[归属说明](NOTICE.md)，依赖许可见[第三方声明](packaging/ThirdParty.txt)。

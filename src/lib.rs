@@ -1,0 +1,23 @@
+//! 雪栖独立核心。平台只传入本屏的点坐标和时钟，不参与模拟中的随机选择。
+pub mod companion;
+pub mod desktop;
+pub mod draw;
+pub mod folders;
+pub mod geometry;
+pub mod hit;
+pub mod lab;
+pub mod panel;
+pub mod particles;
+pub mod platform;
+pub mod play;
+pub mod plow;
+pub mod preview;
+pub mod profile;
+pub mod random;
+pub mod runtime;
+pub mod scene;
+pub mod settings;
+pub mod snow;
+pub mod stroke;
+pub mod surface;
+pub mod view;

@@ -1,0 +1,290 @@
+use super::*;
+impl Desktop {
+    fn health(&mut self) -> io::Result<()> {
+        self.inspect();
+        if !self.life.suspended.is_empty() || !self.screens_ready {
+            return Ok(());
+        }
+        let now = self.now();
+        if self.panel.shown && self.life.farewell.is_none() && self.panel.needs_rebuild(now) {
+            self.report(
+                "panelTimeout",
+                json!({"waiting":self.panel.waiting,
+                "mounted":self.panel.mounted,"generation":self.panel.generation}),
+            );
+            self.rebuild(0)?;
+        }
+        let mut rebuild = vec![];
+        let mut lost = vec![];
+        for s in self.surfaces.values() {
+            if !s.visible {
+                continue;
+            }
+            if s.should_rebuild(now) {
+                rebuild.push(s.web)
+            } else if s.lost(now) && !s.stalled {
+                lost.push(s.owner.screen)
+            }
+        }
+        for id in lost {
+            self.clear_screen_hit(id);
+            let s = self.surfaces.get_mut(&id).unwrap();
+            s.invalidate(now);
+            s.stalled = true;
+            self.report(
+                "timeout",
+                json!({"screen":id,"thresholdMs":TIMEOUT_MS,"armed":self.gate.lease.is_some()}),
+            );
+        }
+        for web in rebuild {
+            self.rebuild(web)?;
+        }
+        Ok(())
+    }
+    #[cfg(windows)]
+    fn check_tray(&mut self) -> io::Result<()> {
+        if !self.quit && self.life.farewell.is_none() && self.native.tray_exit_due(&self.panel) {
+            // 最后再读一次唤起请求，即便尚未轮到常规 200 ms 巡检。明确用户动作优先。
+            if self.instance.requested() {
+                self.report("secondInstance", json!({"opened":true}));
+                self.show(true, PanelSource::SecondInstance);
+            } else {
+                self.command("quit", PanelSource::SystemTermination)?;
+            }
+        }
+        Ok(())
+    }
+    fn schedule(&mut self) -> io::Result<()> {
+        let ms = self.ms();
+        let wall = wall_ms();
+        if ms >= self.next_watch {
+            self.next_watch = ms + WATCH_MS;
+            self.health()?;
+        }
+        if ms >= self.next_displays {
+            self.next_displays = ms + 1000;
+            #[cfg(target_os = "macos")]
+            self.native.check_session();
+            self.poll_displays()?;
+        }
+        if ms >= self.next_edges {
+            self.next_edges = ms + 400;
+            if self.panel.shown && self.panel.folder_view {
+                self.native.refresh_drop();
+            }
+            self.edges();
+        }
+        if ms >= self.next_idle {
+            self.next_idle = ms + 1500;
+            let idle = if let Some(l) = &self.lab
+                && l.plan.fixed_desktop
+            {
+                l.idle
+            } else {
+                self.native.idle()
+            };
+            let now = self.now();
+            for s in self.surfaces.values_mut() {
+                if s.scene.idle_sec != idle {
+                    s.scene.idle_sec = idle;
+                    if s.scene.active
+                        && (s.scene.target_intensity() > 0.
+                            || s.scene.settings.frost && s.scene.idle_factor() > 0.)
+                    {
+                        s.activate(now);
+                    }
+                }
+            }
+        }
+        if ms >= self.next_tick {
+            self.next_tick = ms + 1000;
+            let actions = self.store.tick(wall);
+            self.effects(actions);
+            self.stats();
+        }
+        if ms >= self.next_instance {
+            self.next_instance = ms + 200;
+            if self.instance.requested() {
+                let open = self.life.farewell.is_none();
+                self.report("secondInstance", json!({"opened":open}));
+                if open {
+                    self.show(true, PanelSource::SecondInstance);
+                }
+            }
+        }
+        if self.life.farewell.is_none() {
+            let first_run = self.store.state.first_run;
+            let first = self.life.startup(&mut self.store, wall);
+            if first_run && !self.store.state.first_run && self.lab.is_some() {
+                self.report(
+                    "firstRunCompleted",
+                    json!({"at":wall,"elapsedMs":wall.saturating_sub(self.life.started)}),
+                );
+            }
+            self.effects(first);
+        }
+        if let Err(e) = self.store.flush_if_due(wall) {
+            self.store.dirty(wall + 2000);
+            eprintln!("保存配置失败 {e}");
+            self.notice("无法保存更改，将稍后重试。");
+        }
+        // 先收完异步选择并处理二开、首启，再判断是否真的没有可操作入口。
+        #[cfg(windows)]
+        self.check_tray()?;
+        if self.life.can_exit(wall) {
+            self.quit = true;
+        }
+        Ok(())
+    }
+    fn paint(&mut self) -> io::Result<()> {
+        if !self.life.suspended.is_empty() || !self.screens_ready {
+            return Ok(());
+        }
+        let now = self.now();
+        let mut due = Vec::new();
+        for (&id, s) in &mut self.surfaces {
+            if let Some((dt, missed)) = s.due(now) {
+                due.push((id, dt, missed));
+            }
+        }
+        if !due.is_empty() {
+            let fixed = self.fixed();
+            let cursor = self.pointer();
+            let windows = if fixed { vec![] } else { self.native.windows() };
+            for (id, dt, missed) in due {
+                let s = self.surfaces.get_mut(&id).unwrap();
+                let m = s.display.monitor;
+                let (list, capture, delay_ack, draw_delay) = if let Some(l) = &mut self.lab
+                    && fixed
+                {
+                    let capture = if m.primary { l.capture.take() } else { None };
+                    if m.primary {
+                        s.input_seq = l.input_seq;
+                    }
+                    (l.windows(m), capture, l.delay.take(), l.draw_delay.take())
+                } else {
+                    (m.local_windows(&windows), None, None, None)
+                };
+                // 对照帧直接提交预置完成时的真实状态，不再额外推进一个可变时间步。
+                let dt = if s.seq == 0
+                    && m.primary
+                    && self.lab.as_ref().is_some_and(|l| l.plan.freeze_first)
+                {
+                    0.
+                } else {
+                    dt
+                };
+                let local = cursor.map(|p| m.point(p));
+                let text = s.submit(Batch {
+                    start: self.origin,
+                    dt,
+                    missed,
+                    windows: &list,
+                    cursor: local,
+                    capture,
+                    delay_ack,
+                    draw_delay,
+                })?;
+                self.native.send(s.web, &text);
+            }
+        }
+        if let Some(frame) = self.panel.frame(now) {
+            self.panel.sent_at = self.now();
+            self.native.send(0, &frame);
+        }
+        Ok(())
+    }
+    fn wait(&self) -> f64 {
+        if platform::pending() {
+            return 0.;
+        }
+        let time = self.now();
+        let mut delay = 0.025_f64.min(self.next_watch.saturating_sub(self.ms()) as f64 / 1000.);
+        if self.life.suspended.is_empty() && self.screens_ready {
+            for s in self.surfaces.values() {
+                if !s.visible || s.recovery.blocked {
+                    continue;
+                }
+                if s.waiting.is_some() || !s.ready {
+                    delay = delay.min(0.0025);
+                } else if s.running {
+                    delay = delay.min((s.next_tick - time).max(0.));
+                }
+            }
+            if self.panel.shown && self.panel.mounted {
+                delay = delay.min(if self.panel.waiting.is_some() {
+                    0.003
+                } else {
+                    (self.panel.last_draw + 1. / 60. - time).max(0.)
+                });
+            }
+        }
+        delay
+    }
+    #[cfg(target_os = "macos")]
+    pub fn mac_step(&mut self, boundary: Option<u64>) -> io::Result<Option<f64>> {
+        if let Some(generation) = boundary {
+            // 原生侧已同步收回授权。换代只作废旧输入和在途回执，不重置帧时钟或角色动作。
+            self.clear_hit();
+            for s in self.surfaces.values_mut() {
+                s.owner.epoch += 1;
+                s.invalidated += 1;
+                s.scene.reset_input();
+            }
+            if generation.is_multiple_of(2) {
+                self.canceled_down = true;
+            }
+            if self.lab.is_some() {
+                self.report(
+                    "menuBoundary",
+                    json!({"generation":generation,
+                    "tracking":generation%2==1,"armed":self.gate.lease.is_some(),
+                    "panelSeq":self.panel.seq,"panelReplies":self.panel.replies}),
+                );
+            }
+        }
+        let running = self.cycle()?;
+        if let Some(generation) = boundary.filter(|g| g.is_multiple_of(2)) {
+            // 先消费本轮的隐藏、退出和二开。这里只批准意图，原生泵在借用归还后才可执行。
+            let allowed = running
+                && self.isolated.is_none()
+                && self.screens_ready
+                && self.life.suspended.is_empty()
+                && self.life.farewell.is_none()
+                && self.panel.shown
+                && self.panel.mounted
+                && self.panel.ready
+                && !self.panel.choosing
+                && !platform::pending();
+            self.native.panel_focus_boundary(generation, allowed);
+        }
+        Ok(running.then(|| self.wait()))
+    }
+    pub fn cycle(&mut self) -> io::Result<bool> {
+        for _ in 0..512 {
+            let Some(event) = platform::next() else { break };
+            self.event(event)?;
+            if self.quit {
+                return Ok(false);
+            }
+        }
+        self.schedule()?;
+        if self.lab.is_some() {
+            self.exercise()?;
+        }
+        if self.quit {
+            return Ok(false);
+        }
+        // 对照必须从预置完成的同一帧开始。隔离页面尚未全部就绪时不抢先推进某一块屏。
+        if !self
+            .lab
+            .as_ref()
+            .is_some_and(|l| l.plan.fixed_desktop && l.active.is_none())
+        {
+            self.paint()?;
+        }
+        #[cfg(windows)]
+        self.native.pump(self.wait());
+        Ok(true)
+    }
+}

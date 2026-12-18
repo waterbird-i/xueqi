@@ -1,0 +1,142 @@
+//! 离线展示层。仅拼接编译时列举的资源，页面不能读取磁盘、访问网络或跳转。
+use base64::{Engine, engine::general_purpose::STANDARD};
+use std::sync::OnceLock;
+
+const CSP: &str = r#"<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-xueqiLocalOnly'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">"#;
+const START: &str = r#"<script nonce="xueqiLocalOnly">"use strict";"#;
+fn image(mime: &str, bytes: &[u8]) -> String {
+    format!("data:image/{mime};base64,{}", STANDARD.encode(bytes))
+}
+
+/// 每个模块放入私有作用域。原始文件保留 ES import，开发时也能直接做语法和依赖检查。
+fn module(source: &str, html: &mut String) {
+    use std::fmt::Write;
+    let mut names = Vec::new();
+    let mut body = String::new();
+    for line in source.lines() {
+        if line.starts_with("import ") {
+            assert!(line.ends_with(';'), "画笔只允许单行静态 import");
+            continue;
+        }
+        if let Some(list) = line.strip_prefix("export {") {
+            names.push(list.split('}').next().unwrap());
+            continue;
+        }
+        if let Some(def) = line.strip_prefix("export ") {
+            let mut words = def.split_whitespace();
+            let first = words.next().unwrap();
+            if first == "async" {
+                words.next();
+            }
+            let name = words.next().unwrap().split('(').next().unwrap();
+            names.push(name);
+            body.push_str(def);
+        } else {
+            body.push_str(line);
+        }
+        body.push('\n');
+    }
+    assert!(!body.contains("</script>"));
+    let names = names.join(",");
+    if names.is_empty() {
+        writeln!(html, "(() => {{\n{body}\n}})();").unwrap();
+    } else {
+        writeln!(
+            html,
+            "const {{{names}}} = (() => {{\n{body}\nreturn {{{names}}};\n}})();"
+        )
+        .unwrap();
+    }
+}
+
+macro_rules! script {
+    ($out:expr, $($name:literal),+ $(,)?) => {
+        $(module(include_str!(concat!("../view/", $name)), $out);)+
+    };
+}
+fn common(out: &mut String) {
+    script!(
+        out,
+        "bridge.js",
+        "transform.js",
+        "dodoArt.js",
+        "winterArt.js",
+        "atlas.js"
+    );
+}
+macro_rules! frame {
+    ($name:literal) => {
+        image(
+            "png",
+            include_bytes!(concat!("../assets/frames/", $name, ".png")),
+        )
+    };
+}
+pub fn overlay() -> &'static str {
+    static PAGE: OnceLock<String> = OnceLock::new();
+    PAGE.get_or_init(|| {
+        let mut out = format!(r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">{CSP}<style>
+html, body, canvas {{ margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:transparent; pointer-events:none; display:block }}
+</style></head><body><canvas></canvas>{START}"#);
+        common(&mut out);
+        let textures = serde_json::json!({"appear":frame!("appear"),"idle":frame!("idle"),
+            "drag":frame!("drag"),"fall":frame!("fall"),"exit":frame!("exit")});
+        out.push_str("window.xqTextures=");
+        out.push_str(&textures.to_string());
+        out.push_str(";\n");
+        script!(&mut out, "gl.js", "renderer.js", "overlay.js");
+        out.push_str("</script></body></html>");
+        assert!(out.len() < 2 * 1024 * 1024);
+        out
+    })
+}
+
+macro_rules! original {
+    ($name:literal) => {
+        serde_json::json!({
+            "gif":image("gif",include_bytes!(concat!("../assets/dodo/", $name, ".gif"))),
+            "png":image("png",include_bytes!(concat!("../assets/dodo/", $name, ".png")))
+        })
+    };
+}
+pub fn panel(isolated: bool) -> String {
+    let css = include_str!("../view/panel.css").replace(
+        "../../assets/dodo/folio.svg",
+        &image("svg+xml", include_bytes!("../assets/dodo/folio.svg")),
+    );
+    let html = include_str!("../view/panel.html");
+    let mut out = String::with_capacity(680000);
+    for line in html.lines() {
+        if line.starts_with("<meta http-equiv=") {
+            out.push_str(CSP)
+        } else if line.starts_with("<link rel=") {
+            out.push_str("<style>");
+            out.push_str(&css);
+            out.push_str("</style>");
+        } else if line.starts_with("<script ") {
+            out.push_str(START);
+            common(&mut out);
+            let images = serde_json::json!({"idle":original!("idle"),"appear":original!("appear"),
+                "drag":original!("drag"),"fall":original!("fall"),"exit":original!("exit")});
+            out.push_str("window.xqOriginals=");
+            out.push_str(&images.to_string());
+            out.push_str(";\n");
+            script!(&mut out, "labels.mjs", "folderArt.js", "book.js");
+            if isolated {
+                script!(&mut out, "lab.js");
+            }
+            script!(&mut out, "panel.js");
+            out.push_str("</script>");
+        } else if line.contains("../../assets/dodo/idle.png") {
+            out.push_str(&line.replace(
+                "../../assets/dodo/idle.png",
+                &image("png", include_bytes!("../assets/dodo/idle.png")),
+            ));
+        } else {
+            out.push_str(line)
+        }
+        out.push('\n');
+    }
+    assert!(out.len() < 2 * 1024 * 1024);
+    out
+}

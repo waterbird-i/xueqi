@@ -1,0 +1,239 @@
+{
+  "fixedDesktop": true,
+  "seed": 38298,
+  "skipFirstRun": true,
+  "prelude": 6,
+  "recordFrames": true,
+  "duration": 16.7,
+  "actions": [
+    {
+      "at": 0.3,
+      "op": "state"
+    },
+    {
+      "at": 0.84,
+      "op": "attempt",
+      "id": 1,
+      "name": "dodo",
+      "stableMs": 0
+    },
+    {
+      "at": 1.16,
+      "op": "move",
+      "dx": 0,
+      "dy": -76,
+      "bottom": true
+    },
+    {
+      "at": 1.45,
+      "op": "release",
+      "click": true
+    },
+    {
+      "at": 1.72,
+      "op": "finish"
+    },
+    {
+      "at": 2.12,
+      "op": "attempt",
+      "id": 2,
+      "name": "ball",
+      "stableMs": 0
+    },
+    {
+      "at": 2.44,
+      "op": "move",
+      "dx": 0,
+      "dy": -76,
+      "bottom": true
+    },
+    {
+      "at": 2.73,
+      "op": "release",
+      "click": true
+    },
+    {
+      "at": 3.0,
+      "op": "finish"
+    },
+    {
+      "at": 3.55,
+      "op": "attempt",
+      "id": 3,
+      "name": "dodo",
+      "stableMs": 0
+    },
+    {
+      "at": 3.87,
+      "op": "move",
+      "dx": 0,
+      "dy": -76,
+      "bottom": true
+    },
+    {
+      "at": 3.95,
+      "op": "drawDelay",
+      "ms": 620
+    },
+    {
+      "at": 4.56,
+      "op": "state"
+    },
+    {
+      "at": 4.68,
+      "op": "release",
+      "click": true
+    },
+    {
+      "at": 4.92,
+      "op": "finish"
+    },
+    {
+      "at": 5.6,
+      "op": "state"
+    },
+    {
+      "at": 5.9,
+      "op": "binding",
+      "source": "button",
+      "name": "toggle"
+    },
+    {
+      "at": 6.42,
+      "op": "verify",
+      "selector": "[data-tab=folders]",
+      "ticket": "folder",
+      "press": true
+    },
+    {
+      "at": 6.8,
+      "op": "verify",
+      "selector": "#drop",
+      "ticket": "visible-region",
+      "reveal": true
+    },
+    {
+      "at": 7.0,
+      "op": "state"
+    },
+    {
+      "at": 7.25,
+      "op": "drop",
+      "folders": [
+        "outside"
+      ],
+      "x": -3,
+      "y": -3
+    },
+    {
+      "at": 7.62,
+      "op": "drop",
+      "folders": [
+        "雪 甲",
+        "snow-b"
+      ],
+      "center": true
+    },
+    {
+      "at": 8.5,
+      "op": "verify",
+      "ticket": "accepted"
+    },
+    {
+      "at": 8.9,
+      "op": "panelShot",
+      "name": "folder-drop"
+    },
+    {
+      "at": 9.1,
+      "op": "state"
+    },
+    {
+      "at": 9.25,
+      "op": "verify",
+      "selector": "#restore-all",
+      "ticket": "restore",
+      "press": true
+    },
+    {
+      "at": 10.02,
+      "op": "verify",
+      "ticket": "restored"
+    },
+    {
+      "at": 10.23,
+      "op": "verify",
+      "selector": "[data-tab=settings]",
+      "ticket": "settings",
+      "press": true
+    },
+    {
+      "at": 10.85,
+      "op": "drop",
+      "folders": [
+        "inactive"
+      ],
+      "x": 178,
+      "y": 485
+    },
+    {
+      "at": 11.03,
+      "op": "hide"
+    },
+    {
+      "at": 11.41,
+      "op": "binding",
+      "source": "tray",
+      "name": "bury"
+    },
+    {
+      "at": 11.84,
+      "op": "state"
+    },
+    {
+      "at": 12.1,
+      "op": "capture",
+      "name": "sky"
+    },
+    {
+      "at": 12.43,
+      "op": "lost"
+    },
+    {
+      "at": 14.33,
+      "op": "state"
+    },
+    {
+      "at": 14.51,
+      "op": "power",
+      "name": "session",
+      "pause": true
+    },
+    {
+      "at": 14.66,
+      "op": "power",
+      "name": "lock",
+      "pause": true
+    },
+    {
+      "at": 14.8,
+      "op": "power",
+      "name": "session",
+      "pause": false
+    },
+    {
+      "at": 14.94,
+      "op": "state"
+    },
+    {
+      "at": 15.15,
+      "op": "power",
+      "name": "lock",
+      "pause": false
+    },
+    {
+      "at": 16.2,
+      "op": "state"
+    }
+  ]
+}

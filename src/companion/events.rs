@@ -1,0 +1,208 @@
+use super::{
+    Companion,
+    clips::{Action, Clip},
+    jump::{drag_floor, safe_foot},
+    motion::{SCALE, unit},
+};
+use crate::{
+    geometry::{Point, Rect},
+    hit::{DODO, Target},
+    random::Random,
+    snow::Roof,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Ink {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Grab {
+    pub start: Point,
+    pub lx: f64,
+    pub foot: f64,
+    pub moved: bool,
+}
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub struct Air {
+    pub y: f64,
+    pub vy: f64,
+    pub from: f64,
+    pub to: f64,
+    pub start_y: f64,
+}
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Events {
+    pub grab: Option<Grab>,
+    pub perch: Option<super::perch::Perch>,
+    pub air: Option<Air>,
+    pub current: Option<Action>,
+    pub finished: bool,
+    pub idle_at: Option<f64>,
+    pub ink: Option<Ink>,
+}
+impl Events {
+    pub fn reset(&mut self) {
+        self.grab = None;
+        self.perch = None;
+        self.air = None;
+        self.current = None;
+        self.finished = false;
+        self.idle_at = None;
+    }
+    pub fn play(&mut self, name: Clip) {
+        self.current = Some(Action { name, elapsed: 0. });
+        self.idle_at = None;
+    }
+    pub fn locked(&self) -> bool {
+        self.grab.is_some()
+            || self.air.is_some()
+            || self.perch.is_some()
+            || self.current.is_some_and(|a| a.name == Clip::Exit)
+    }
+}
+impl Companion {
+    pub fn target(&self, g: &Roof, cursor: Option<Point>) -> Option<Target> {
+        let cursor = cursor?;
+        let b = self.events.ink?;
+        if self.bird() || !self.visible || self.events.grab.is_some() {
+            return None;
+        }
+        let x = self.x(g);
+        let y = self.y(g);
+        let left = (x + if self.dir > 0. { b.left } else { -b.right } * SCALE).floor() - 6.;
+        let right = (x + if self.dir > 0. { b.right } else { -b.left } * SCALE).ceil() + 6.;
+        let top = (y + b.top * SCALE).floor() - 6.;
+        let bottom = (y + b.bottom * SCALE).ceil() + 6.;
+        let bottom = self
+            .events
+            .perch
+            .map_or(bottom, |p| bottom.min(p.ledge.floor()));
+        let rect = Rect::edges(left, top, right, bottom);
+        rect.contains(cursor).then_some(Target { id: DODO, rect })
+    }
+    pub fn begin(&mut self, g: &Roof, p: Point, verified: bool) -> bool {
+        if self.events.grab.is_some()
+            || !self.visible
+            || self.bird()
+            || !verified && self.target(g, Some(p)).is_none()
+        {
+            return false;
+        }
+        self.events.grab = Some(Grab {
+            start: p,
+            lx: self.lx,
+            foot: self.y(g),
+            moved: false,
+        });
+        true
+    }
+    pub fn move_to(&mut self, g: &mut Roof, p: Option<Point>) {
+        let (Some(grab), Some(p)) = (self.events.grab, p) else {
+            return;
+        };
+        let (dx, dy) = (p.x - grab.start.x, p.y - grab.start.y);
+        if !grab.moved {
+            if dx.hypot(dy) < 3. {
+                return;
+            }
+            self.events.grab.as_mut().unwrap().moved = true;
+            self.events.perch = None;
+            self.cancel_throw(g);
+            self.reset_reaction();
+            self.jump = None;
+            self.cross_after = self.time + 8.;
+            self.walk = None;
+            self.walking = false;
+            self.events.air = Some(Air {
+                y: grab.foot,
+                ..Default::default()
+            });
+            self.events.play(Clip::Drag);
+        }
+        self.lx = (grab.lx + dx).min(g.w - 26.).max(26.);
+        self.goal = self.lx;
+        self.events.air.as_mut().unwrap().y = (grab.foot + dy)
+            .min(drag_floor(g, self.lx))
+            .max(68_f64.min(grab.foot));
+    }
+    pub fn release(&mut self, g: &mut Roof, p: Option<Point>) {
+        if self.events.grab.is_none() {
+            return;
+        }
+        self.move_to(g, p);
+        self.events.grab = None;
+        if let Some(a) = &mut self.events.air {
+            a.from = self.lx;
+            a.to = safe_foot(g, self.lx);
+            a.start_y = a.y;
+        }
+    }
+    pub fn step_events(&mut self, g: &Roof, dt: f64, rng: &mut Random) -> bool {
+        if self.events.grab.is_some_and(|a| !a.moved) {
+            return true;
+        }
+        if let Some(a) = self
+            .events
+            .air
+            .as_mut()
+            .filter(|_| self.events.grab.is_none())
+        {
+            a.to = safe_foot(g, a.to);
+            let floor = g.crust(a.to);
+            a.y += a.vy * dt + 0.5 * 1850. * dt * dt;
+            a.vy += 1850. * dt;
+            let u = unit((a.y - a.start_y) / (floor - a.start_y).max(1.)).sqrt();
+            self.lx = a.from + (a.to - a.from) * u * u * (3. - 2. * u);
+            self.goal = self.lx;
+            if a.y >= floor {
+                self.lx = a.to;
+                self.goal = a.to;
+                self.events.air = None;
+                self.events.play(Clip::Fall);
+                self.walk_at = self.walk_at.max(self.time + Clip::Fall.duration() + 1.);
+                return true;
+            }
+        }
+        if let Some(a) = &mut self.events.current {
+            let clip = a.name;
+            a.elapsed += dt;
+            if clip == Clip::Drag {
+                a.elapsed %= clip.duration();
+            }
+            if a.elapsed >= clip.duration() {
+                self.events.current = None;
+                if clip == Clip::Exit {
+                    self.events.finished = true;
+                }
+            } else if clip != Clip::Idle {
+                return true;
+            }
+        }
+        if self.events.finished {
+            self.visible = false;
+            return true;
+        }
+        if self.walk.is_some()
+            || self.jump.is_some()
+            || self.busy()
+            || self.reaction.is_some()
+            || (self.goal - self.lx).abs() > 0.01
+        {
+            self.events.current = None;
+            self.events.idle_at = None;
+        } else if self.events.current.is_none() {
+            let idle = *self
+                .events
+                .idle_at
+                .get_or_insert_with(|| self.time + 1.5 + 3.5 * rng.unit());
+            if self.time >= idle {
+                self.events.play(Clip::Idle);
+            }
+        }
+        self.events.perch.is_some()
+    }
+}

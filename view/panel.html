@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>雪栖</title>
+<link rel="stylesheet" href="./panel.css">
+</head>
+<body>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-flake" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.8L12 6l2.5-2.2M9.5 20.2L12 18l2.5 2.2M4.4 10.3l3.2.9-.9 3.1M19.6 13.7l-3.2-.9.9-3.1M4.4 13.7l3.2-.9-.9-3.1M19.6 10.3l-3.2.9.9 3.1"/></g></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 15.5A4.5 4.5 0 1 1 8 6.7 5.5 5.5 0 0 1 18.6 9 3.5 3.5 0 0 1 18 15.5Z"/><path d="M8 19h.01M12 18h.01M16 19h.01M10 21.5h.01M14 21.5h.01"/></g></symbol>
+    <symbol id="i-plow" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 15.5V9.5h7v6M9.5 15.5V7.2c0-.7.5-1.2 1.2-1.2h3.4c.5 0 .9.3 1.1.7l1.6 3.8v5"/><path d="M16.8 10.5h1.4M19.5 6.5c-.9 3-.9 6.5 0 10"/><circle cx="6" cy="17.3" r="2"/><circle cx="14.5" cy="17.3" r="2"/></g></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/><path d="M19 15.5l.8 2 2 .7-2 .8-.8 2-.7-2-2-.8 2-.7Z"/></g></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/><path d="M15 4h3l-3 3.5h3"/></g></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9.5a2 2 0 0 0-2-2h-7l-2-2.5H5a2 2 0 0 0-2 2Z"/></g></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></g></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></g></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20"/></symbol>
+  </defs>
+</svg>
+
+<div class="shell" id="shell">
+  <canvas aria-hidden="true" id="sky"></canvas>
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo"><svg aria-hidden="true"><use href="#i-flake"/></svg></div>
+      <div class="titles">
+        <h1>雪栖</h1>
+        <p id="status">正在准备雪景…</p>
+      </div>
+    </div>
+    <label class="switch" title="开启或关闭降雪">
+      <input type="checkbox" id="enabled" aria-label="开启降雪">
+      <span class="track"><span class="knob"></span></span>
+    </label>
+  </header>
+
+  <div class="chips">
+    <div class="chip"><span class="k">最深积雪</span><span class="v" id="st-depth">0.0<small> 厘米</small></span></div>
+    <div class="chip"><span class="k">空中雪花</span><span class="v" id="st-flakes">0</span></div>
+    <div class="chip"><span class="k">下次清雪</span><span class="v" id="st-plow">—</span></div>
+  </div>
+
+  <nav class="tabs" id="tabs" aria-label="面板导航">
+    <button data-tab="snow" aria-pressed="true" class="on"><svg aria-hidden="true"><use href="#i-cloud"/></svg>天气</button>
+    <button data-tab="book" aria-pressed="false"><svg aria-hidden="true"><use href="#i-book"/></svg>图鉴</button>
+    <button data-tab="folders" aria-pressed="false"><svg aria-hidden="true"><use href="#i-folder"/></svg>文件夹</button>
+    <button data-tab="settings" aria-pressed="false"><svg aria-hidden="true"><use href="#i-gear"/></svg>设置</button>
+    <i class="ink" id="ink"></i>
+  </nav>
+
+  <main id="views">
+    <!-- ============================================================ WEATHER -->
+    <section class="view on" data-view="snow">
+      <button class="tile hero" data-act="bury">
+        <canvas aria-hidden="true" class="tile-sky"></canvas>
+        <span class="hero-icon"><svg aria-hidden="true"><use href="#i-cloud"/></svg></span>
+        <span class="hero-text"><b>来场暴风雪</b><small>让大雪铺满桌面，持续约 20 秒</small></span>
+        <span class="hero-arrow" aria-hidden="true">❄</span>
+      </button>
+      <div class="tiles">
+        <button class="tile" data-act="plow"><span class="ic plow"><svg aria-hidden="true"><use href="#i-plow"/></svg></span><b>派出铲雪车</b><small>扫过每扇窗</small></button>
+        <button class="tile" data-act="clear"><span class="ic clear"><svg aria-hidden="true"><use href="#i-sparkle"/></svg></span><b>清空积雪</b><small>让雪慢慢融化</small></button>
+        <button class="tile" data-act="snooze" aria-controls="snooze-sheet" aria-expanded="false"><span class="ic moon"><svg aria-hidden="true"><use href="#i-moon"/></svg></span><b>暂停降雪</b><small id="snooze-sub">选择暂停时长</small></button>
+      </div>
+      <div class="sheet" id="snooze-sheet" inert>
+        <span class="sheet-title" id="snooze-title">暂停降雪多久？</span>
+        <div class="seg" id="snooze-opts">
+          <button data-min="15">15 分钟</button><button data-min="60">1 小时</button><button data-min="tomorrow">到明早 8 点</button>
+        </div>
+        <button class="wake" id="wake">立即恢复降雪</button>
+      </div>
+
+      <div class="companion">
+        <button id="throw" data-act="dodo" aria-describedby="play-tip">
+          <canvas id="dodo" width="132" height="132" aria-hidden="true"></canvas>
+          <span>让 dodo 扔雪球</span>
+        </button>
+        <button class="link" id="open-book" aria-label="到图鉴选择桌面伙伴">换伙伴</button>
+        <label class="toggle" title="显示桌面伙伴，偶尔散步、玩雪">
+          <input type="checkbox" data-set="dodo" aria-label="显示桌面伙伴"><i></i>
+        </label>
+        <small id="play-tip">慢划积雪滚雪球，快划扫雪。拖动三颗雪球叠成雪人。</small>
+      </div>
+      <div class="card sliders">
+        <div class="row">
+          <div class="lbl"><span id="label-snowfall">降雪量</span><em id="lv-snowfall"></em></div>
+          <input type="range" min="0" max="1" step="0.01" data-set="snowfall" aria-labelledby="label-snowfall">
+        </div>
+        <div class="row">
+          <div class="lbl"><span id="label-accumulation">积雪速度</span><em id="lv-accumulation"></em></div>
+          <input type="range" min="0" max="1" step="0.01" data-set="accumulation" aria-labelledby="label-accumulation">
+        </div>
+        <div class="row">
+          <div class="lbl"><span id="label-wind">风力</span><em id="lv-wind"></em></div>
+          <input type="range" min="0" max="1" step="0.01" data-set="wind" aria-labelledby="label-wind">
+        </div>
+        <div class="row">
+          <div class="lbl"><span id="label-plow">自动清雪间隔</span><em id="lv-plow"></em></div>
+          <input type="range" min="0" max="6" step="1" id="plow-interval" aria-labelledby="label-plow">
+        </div>
+      </div>
+    </section>
+
+    <section class="view" data-view="book" aria-label="伙伴图鉴" inert>
+      <div class="seg characters" data-seg="dodoCharacter" role="group" aria-label="选择桌面伙伴">
+        <button data-v="dodo"><img src="../../assets/dodo/idle.png" alt="">dodo</button>
+        <button data-v="bird"><canvas id="bird-icon" width="132" height="132" aria-hidden="true"></canvas>渡渡鸟</button>
+      </div>
+      <div class="folio">
+        <div id="stage" aria-hidden="true">
+          <canvas id="preview" width="360" height="360"></canvas>
+          <img id="original" alt="" hidden>
+        </div>
+        <div class="entry">
+          <div aria-live="polite">
+            <small id="origin"></small>
+            <h2 id="action-name"></h2>
+            <p id="description"></p>
+          </div>
+          <button id="replay"><svg aria-hidden="true"><use href="#i-undo"/></svg>重播</button>
+        </div>
+      </div>
+      <div class="book-heading"><b>动作图鉴</b><span id="total"></span></div>
+      <div id="actions" role="group" aria-label="预览动作"></div>
+      <div class="book-footer">
+        <button data-act="dodo" id="book-throw"><svg aria-hidden="true"><use href="#i-flake"/></svg><span>在桌面扔雪球</span></button>
+        <label class="toggle"><span>显示伙伴</span><input type="checkbox" data-set="dodo"><i></i></label>
+      </div>
+    </section>
+
+    <!-- ============================================================ FOLDERS -->
+    <section class="view" data-view="folders" inert>
+      <div class="intro"><b>给文件夹换上冬装</b><span>选好图标，再拖入文件夹。随时可以还原。</span></div>
+      <div class="styles" id="styles" role="group" aria-label="文件夹图标样式"></div>
+      <div class="drop" id="drop">
+        <div class="drop-art"><svg aria-hidden="true"><use href="#i-folder"/></svg><span class="drop-plus"><svg aria-hidden="true"><use href="#i-plus"/></svg></span></div>
+        <div class="drop-text"><b>将文件夹拖到这里</b><span>或<button class="link" id="choose">选择文件夹…</button></span></div>
+      </div>
+      <div class="list-head"><span>已更换图标的文件夹</span><button class="link" id="restore-all">全部还原</button></div>
+      <ul class="list" id="folder-list"></ul>
+    </section>
+
+    <!-- ============================================================ SETTINGS -->
+    <section class="view" data-view="settings" inert>
+      <div class="card toggles">
+        <label class="toggle"><span><b>离开时加大雪量</b><small>离开得越久，积雪越厚</small></span><input type="checkbox" data-set="idleBoost"><i></i></label>
+        <label class="toggle"><span><b>仅在离开时下雪</b><small>使用电脑时暂停降雪</small></span><input type="checkbox" data-set="idleOnly"><i></i></label>
+        <label class="toggle"><span><b>窗口后方也下雪</b><small>让远处的雪花飘落在壁纸上</small></span><input type="checkbox" data-set="backgroundSnow"><i></i></label>
+        <label class="toggle"><span><b>屏幕四角结霜</b><small>离开后，霜花会慢慢蔓延</small></span><input type="checkbox" data-set="frost"><i></i></label>
+        <label class="toggle"><span><b>用鼠标拨雪</b><small>滚雪、扫雪，拖动雪球或黑白 dodo</small></span><input type="checkbox" data-set="cursorInteraction"><i></i></label>
+        <label class="toggle"><span><b>晃动窗口抖落积雪</b><small>快速拖动窗口，看雪花飞散</small></span><input type="checkbox" data-set="shakeToShed"><i></i></label>
+      </div>
+      <div class="card">
+        <div class="lbl solo"><span id="idle-label">无操作多久后视为离开</span></div>
+        <div class="seg" data-seg="idleThresholdMin" role="group" aria-labelledby="idle-label">
+          <button data-v="1">1 分钟</button><button data-v="2">2 分钟</button><button data-v="5">5 分钟</button><button data-v="10">10 分钟</button>
+        </div>
+        <div class="lbl solo"><span id="quality-label">画质</span><em id="q-hint"></em></div>
+        <div class="seg" data-seg="quality" role="group" aria-labelledby="quality-label">
+          <button data-v="high">极致</button><button data-v="balanced">平衡</button><button data-v="battery">省电</button>
+        </div>
+      </div>
+      <div class="card toggles">
+        <label class="toggle"><span><b>登录时启动</b><small>登录后自动打开雪栖</small></span><input type="checkbox" data-set="launchAtLogin"><i></i></label>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span id="ver">雪栖</span>
+    <button class="link" id="quit">退出雪栖</button>
+  </footer>
+  <div class="toast" id="toast" role="status"></div>
+</div>
+<script type="module" src="./panel.js"></script>
+</body>
+</html>
