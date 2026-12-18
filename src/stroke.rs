@@ -6,7 +6,6 @@ use crate::{
     snow::{CELL, Ledges},
 };
 use serde::Serialize;
-use std::collections::BTreeMap;
 const DEAD: f64 = 18.;
 const SWEEP: f64 = 380.;
 const EXIT: f64 = 310.;
@@ -83,7 +82,6 @@ pub struct Stroke {
     pub swept: Vec<(u64, f64)>,
     pub cursor: Option<Cursor>,
     trail: Vec<Sample>,
-    skimmed: BTreeMap<(u64, usize), (f32, f32)>,
     pub sweeping: bool,
     pub starting: bool,
     base: f64,
@@ -100,7 +98,6 @@ impl Default for Stroke {
             swept: vec![],
             cursor: None,
             trail: Vec::with_capacity(MAX_SAMPLES),
-            skimmed: BTreeMap::new(),
             sweeping: false,
             starting: true,
             base: 0.,
@@ -133,7 +130,6 @@ impl Stroke {
         self.stop();
     }
     fn stop(&mut self) {
-        self.skimmed.clear();
         self.run = None;
         self.carry = 0.;
     }
@@ -322,7 +318,7 @@ impl Stroke {
         Sample {
             prev,
             cur,
-            dt: _,
+            dt,
             length,
         }: Sample,
         fast: bool,
@@ -359,28 +355,19 @@ impl Stroke {
             let roof = r.id;
             if fast {
                 let sy = r.surface(lx);
-                let span = r.span(lx);
+                // 每个采样点按当前雪深取雪，重叠的轨迹能继续扫开厚雪。
+                let frac = ((speed.max(length / dt) - EXIT) / 1550.).clamp(0.045, 0.75);
                 let mut mass = 0.;
-                // 同一笔按列记下初始雪面和最大削深。重叠点只补差额，沉降或回落不重置预算。
-                for i in span.columns(lx - 15., lx + 15.) {
+                let first = ((lx - 6.) / CELL).floor() as usize;
+                let last = (((lx + 6.) / CELL).ceil() as usize).min(r.n() - 1);
+                for i in first..=last {
                     let r = l.roof(roof).unwrap();
                     let u = r.col(i);
-                    let distance = (u - lx).abs();
-                    if distance >= 15. || !Play::visible_snow(l, r, u, y) {
-                        continue;
-                    }
-                    let h = r.h[i];
-                    let (initial, spent) = self.skimmed.entry((roof, i)).or_insert((h, 0.));
-                    let t = ((15. - distance) / (15. - CELL)).min(1.);
-                    let limit = 6. * t * t * (3. - 2. * t);
-                    let debit = (limit.min(*initial as f64) - *spent as f64)
-                        .min(h as f64 - (*initial as f64 - limit).max(0.));
-                    if debit > 0. {
-                        let next = (h as f64 - debit) as f32;
-                        let actual = h - next;
-                        *spent += actual;
-                        mass += actual as f64 * CELL;
-                        l.roof_mut(roof).unwrap().h[i] = next;
+                    if r.h[i] > 0. && Play::visible_snow(l, r, u, y) {
+                        mass += l
+                            .roof_mut(roof)
+                            .unwrap()
+                            .scoop(u, u, frac, f64::INFINITY, |_| true);
                     }
                 }
                 if mass > 0. {
@@ -389,8 +376,7 @@ impl Stroke {
                 if mass > 0.4 {
                     let vx = (cur.vx * 0.12).clamp(-115., 115.);
                     let vy = (cur.vy * 0.08).clamp(-35., 35.) - 105.;
-                    p.clump(x, sy - 2., vx, vy, mass, 0.);
-                    p.powder(x, sy - 2., vx * 0.7, vy, 65., 1, 0., 1.);
+                    p.sweep(x, sy - 2., vx, vy, mass);
                 }
                 continue;
             }

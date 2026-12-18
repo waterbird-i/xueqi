@@ -36,7 +36,7 @@ Starting with v0.3.1, Xueqi checks this repository's latest release about a minu
 ## Interaction
 
 - With desktop frost enabled, frost grows inward from the corners and edges after the idle timeout. It covers the display in about 10 minutes. Move the pointer, click or press a key to thaw each display from the center outward.
-- With pointer interaction enabled, a fast sweep skims up to about six logical points per stroke. A slow stroke rolls snow. The plow breaks loose balls and complete snowmen on contact. It leaves held balls and unfinished two-ball stacks alone.
+- With pointer interaction enabled, move slowly to roll a snowball or sweep quickly to clear snow. Faster sweeps clear more snow. The plow breaks loose balls and complete snowmen on contact. It leaves held balls and unfinished two-ball stacks alone.
 - Each plow uses the maximum snow depth on its route for the entire pass. Separate routes cover the two sides of the Dock, its top and individual windows. A minimum height of about 18 points keeps the vehicle visible on bare ground. Narrow routes scale the vehicle to fit.
 - Grab dodo again in midair to change its path. It needs a clear, supported landing spot. If a window disappears, becomes covered, is minimized or moves off the display, dodo keeps falling. When window geometry is unavailable, the Dock or ground catches it. Displays are independent and drags do not transfer between them.
 

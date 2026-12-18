@@ -142,9 +142,11 @@ fn fast_sweep_is_exclusive_and_does_not_dig_under_windows() {
         );
     }
     assert!(stroke.sweeping && !p.items.is_empty() && play.stacks.is_empty());
-    assert_eq!(l.list[1].height(280.), 20.);
-    // 快扫掠去六点表层，背窗被遮挡的列不能取雪。
-    assert_eq!(l.list[1].height(450.), 14.);
+    // 连刷头刚好压住的遮挡边界也不能取雪。
+    for x in [250., 252.5, 280., 307.5, 310.] {
+        assert_eq!(l.list[1].height(x), 20.);
+    }
+    assert!(l.list[1].height(450.) < 6.);
 }
 #[test]
 fn disjoint_ledge_and_gap_break_roll() {

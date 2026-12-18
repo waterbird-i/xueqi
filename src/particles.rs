@@ -159,6 +159,15 @@ impl Particles {
             p.z = z as f32;
         }
     }
+    pub fn sweep(&mut self, x: f64, y: f64, vx: f64, vy: f64, mass: f64) {
+        // 扫开的雪块仍会飞溅、落地扬粉，但不把刚清出的缺口重新填满。
+        let start = self.items.len();
+        self.clump(x, y, vx, vy, mass, 0.);
+        for chunk in &mut self.items[start..] {
+            chunk.mass = 0.;
+        }
+        self.powder(x, y, vx * 0.7, vy, 65., 1, 0., 1.);
+    }
     pub fn powder(
         &mut self,
         x: f64,
@@ -287,7 +296,9 @@ impl Particles {
                     && let Some(hit) = l.hit(nx, y, ny)
                 {
                     let roof = l.roof_mut(hit.roof).unwrap();
-                    roof.deposit(hit.lx, p.mass as f64, (p.size as f64 * 1.2).max(4.));
+                    if p.mass > 0. {
+                        roof.deposit(hit.lx, p.mass as f64, (p.size as f64 * 1.2).max(4.));
+                    }
                     let (depth, z, ground) = (roof.depth, roof.z, roof.ground());
                     if ground || !l.occluded(nx, hit.sy - 1., z) {
                         self.powder(
