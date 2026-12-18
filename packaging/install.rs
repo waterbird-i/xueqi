@@ -87,6 +87,7 @@ pub enum Plan {
     Reuse,
     Repair(Vec<&'static str>),
     Retire,
+    Upgrade,
 }
 pub fn plan(source: &Source, live: &State, retiring: bool) -> io::Result<Plan> {
     let expected = if retiring { &FILES[..6] } else { &FILES[..] };
@@ -101,9 +102,18 @@ pub fn plan(source: &Source, live: &State, retiring: bool) -> io::Result<Plan> {
         require(!retiring && live.root.is_none() && live.members.is_empty())?;
         return Ok(Plan::First);
     };
+    // 另一版本留下的完整安装只能整体换装，不能借修复或卸载接管。
+    let upgrade = previous.manager != source.manager
+        || ALL.iter().any(|n| {
+            source
+                .pinned
+                .get(*n)
+                .is_some_and(|s| previous.members.get(*n).is_none_or(|old| old.sha256 != *s))
+        });
     require(
         previous.schema == 1
-            && previous.manager == source.manager
+            && valid_sha(&previous.manager)
+            && !(upgrade && retiring)
             && previous.root.valid(true)
             && live.root.as_ref() == Some(&previous.root)
             && previous.members.len() == ALL.len()
@@ -113,9 +123,6 @@ pub fn plan(source: &Source, live: &State, retiring: bool) -> io::Result<Plan> {
     for name in ALL {
         let old = previous.members.get(name).ok_or_else(denied)?;
         require(old.valid(false))?;
-        if let Some(expected) = source.pinned.get(name) {
-            require(old.sha256 == *expected)?;
-        }
         if let Some(current) = live.members.get(name) {
             // 文件名和 SHA 相同依然不能证明一份替换的文件属于本安装。
             require(current == old)?;
@@ -124,7 +131,9 @@ pub fn plan(source: &Source, live: &State, retiring: bool) -> io::Result<Plan> {
             missing.push(name);
         }
     }
-    if retiring {
+    if upgrade {
+        Ok(Plan::Upgrade)
+    } else if retiring {
         Ok(Plan::Retire)
     } else if missing.is_empty() {
         Ok(Plan::Reuse)
@@ -151,7 +160,7 @@ pub fn install(host: &mut impl Host, source: &Source) -> io::Result<Plan> {
         Plan::Reuse => return Ok(task),
         Plan::First => &ALL[..],
         Plan::Repair(missing) => missing.as_slice(),
-        Plan::Retire => return Err(denied()),
+        Plan::Retire | Plan::Upgrade => return Err(denied()),
     };
     let mut expected = initial.clone();
     let root = match &expected.root {
@@ -278,4 +287,86 @@ pub fn retire(host: &mut impl Retirement, source: &Source) -> io::Result<()> {
         return Err(error);
     }
     Ok(())
+}
+
+/// 换装另一版本。先暂存全部旧成员，再逆序回收、独占创建新成员，最后替换注册清单。
+/// 失败时只回收本轮新建的成员，按暂存内容补回旧版并恢复其清单。
+pub fn upgrade(host: &mut impl Retirement, source: &Source) -> io::Result<()> {
+    let old = host.observe()?;
+    require(plan(source, &old, false)? == Plan::Upgrade)?;
+    let root = old.root.clone().ok_or_else(denied)?;
+    let proof = old.registered.clone().ok_or_else(denied)?;
+    let mut originals = BTreeMap::new();
+    for name in ALL.into_iter().filter(|n| old.members.contains_key(*n)) {
+        originals.insert(name, host.preserve(name, &old.members[name])?);
+    }
+    require(host.observe()? == old)?;
+    let mut pending = old.clone();
+    let mut created = vec![];
+    let result = (|| {
+        for name in ALL
+            .into_iter()
+            .rev()
+            .filter(|n| old.members.contains_key(*n))
+        {
+            require(host.observe()? == pending)?;
+            host.recycle_member(name, &root, &old.members[name])?;
+            pending.members.remove(name);
+        }
+        for name in ALL {
+            require(host.observe()? == pending)?;
+            let inserted = host.create_member(name, &root)?;
+            created.push((name, inserted.clone()));
+            pending.members.insert(name.to_owned(), inserted.clone());
+            require(
+                inserted.valid(false)
+                    && source
+                        .pinned
+                        .get(name)
+                        .is_none_or(|s| *s == inserted.sha256),
+            )?;
+        }
+        require(host.observe()? == pending)?;
+        let next = Proof {
+            schema: 1,
+            manager: source.manager.clone(),
+            root: root.clone(),
+            members: pending.members.clone(),
+        };
+        host.publish(Some(&proof), Some(&next))?;
+        pending.registered = Some(next);
+        let final_state = host.observe()?;
+        require(final_state == pending && plan(source, &final_state, false)? == Plan::Reuse)
+    })();
+    let Err(error) = result else {
+        return Ok(());
+    };
+    if pending.registered.as_ref() != Some(&proof) {
+        host.publish(pending.registered.as_ref(), Some(&proof))?;
+        pending.registered = Some(proof.clone());
+    }
+    for (name, stamp) in created.into_iter().rev() {
+        require(host.observe()? == pending)?;
+        host.recycle_member(name, &root, &stamp)?;
+        pending.members.remove(name);
+    }
+    let mut restored = proof.clone();
+    for (name, bytes) in originals {
+        if !pending.members.contains_key(name) {
+            require(host.observe()? == pending)?;
+            let saved = host.recreate(name, &bytes, &root)?;
+            require(
+                saved.valid(false)
+                    && saved.sha256 == proof.members[name].sha256
+                    && saved.attrs == proof.members[name].attrs,
+            )?;
+            pending.members.insert(name.into(), saved.clone());
+            restored.members.insert(name.into(), saved);
+        }
+    }
+    require(host.observe()? == pending)?;
+    if restored != proof {
+        host.publish(Some(&proof), Some(&restored))?;
+    }
+    Err(error)
 }

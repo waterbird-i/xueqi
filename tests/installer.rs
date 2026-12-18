@@ -472,3 +472,81 @@ fn never_reinstates_a_foreign_replacement_after_a_failed_retirement() {
         assert_eq!(d.unrelated, Mock::initial().unrelated);
     }
 }
+
+fn newer() -> Source {
+    Source {
+        manager: hash(93),
+        ..source()
+    }
+}
+#[test]
+fn upgrade_replaces_every_owned_member_and_keeps_login_and_other_products() {
+    let mut d = installed();
+    d.login = Some("owned");
+    let before = d.state.clone();
+    assert_eq!(plan(&newer(), &d.state, false).unwrap(), Plan::Upgrade);
+    assert!(install(&mut d, &newer()).is_err());
+    assert_eq!((d.step, &d.state), (0, &before));
+    upgrade(&mut d, &newer()).unwrap();
+    assert_eq!(plan(&newer(), &d.state, false).unwrap(), Plan::Reuse);
+    assert_eq!(d.state.registered.as_ref().unwrap().manager, hash(93));
+    assert_eq!(d.state.root, before.root);
+    assert_eq!(d.created, ALL);
+    assert_eq!(d.recycled, ALL.iter().rev().copied().collect::<Vec<_>>());
+    for name in ALL {
+        assert_ne!(d.state.members[name].id, before.members[name].id);
+    }
+    assert_eq!((d.login, d.login_writes), (Some("owned"), 0));
+    assert_eq!(d.unrelated, Mock::initial().unrelated);
+    let mut remover = newer();
+    remover.pinned.remove(REMOVE);
+    assert_eq!(plan(&remover, &d.state, true).unwrap(), Plan::Retire);
+    assert!(plan(&retirement_source(), &d.state, true).is_err());
+}
+#[test]
+fn upgrade_failures_and_mismatched_bytes_restore_the_previous_version() {
+    for fail in 1..=9 {
+        let mut d = installed();
+        d.fail = Some(fail);
+        assert!(upgrade(&mut d, &newer()).is_err(), "{fail}");
+        assert_eq!(
+            plan(&source(), &d.state, false).unwrap(),
+            Plan::Reuse,
+            "{fail}"
+        );
+        assert_eq!(d.state.registered.as_ref().unwrap().manager, hash(92));
+        assert_eq!(d.unrelated, Mock::initial().unrelated);
+        d.fail = None;
+        upgrade(&mut d, &newer()).unwrap();
+        assert_eq!(plan(&newer(), &d.state, false).unwrap(), Plan::Reuse);
+    }
+    let mut d = installed();
+    let mut bad = source();
+    bad.pinned.insert(EXE.into(), hash(15));
+    assert_eq!(plan(&bad, &d.state, false).unwrap(), Plan::Upgrade);
+    assert!(upgrade(&mut d, &bad).is_err());
+    assert_eq!(plan(&source(), &d.state, false).unwrap(), Plan::Reuse);
+}
+#[test]
+fn upgrade_never_takes_over_changed_incomplete_or_unarchivable_installs() {
+    for mode in 0..4 {
+        let mut d = installed();
+        match mode {
+            0 => d.state.members.get_mut(EXE).unwrap().id = [88; 16],
+            1 => drop(d.state.members.remove(REMOVE)),
+            2 => drop(d.state.members.insert("other.txt".into(), stamp(1, false))),
+            _ => d.state.registered = None,
+        }
+        let old = d.state.clone();
+        assert!(upgrade(&mut d, &newer()).is_err(), "{mode}");
+        assert_eq!((d.step, &d.state), (0, &old));
+        assert!(d.recycled.is_empty() && d.created.is_empty());
+    }
+    for name in ALL {
+        let mut d = installed();
+        d.cannot_archive = Some(name);
+        let before = d.state.clone();
+        assert!(upgrade(&mut d, &newer()).is_err());
+        assert_eq!((d.step, &d.state), (0, &before));
+    }
+}

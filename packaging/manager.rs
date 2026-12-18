@@ -493,7 +493,12 @@ pub(super) fn run() -> Result<(), i32> {
         if removing {
             return install::retire(&mut device, &pins).map_err(|_| 1);
         }
-        install::install(&mut device, &pins).map_err(|_| 1)?;
+        let live = device.observe().map_err(|_| 1)?;
+        if install::plan(&pins, &live, false).map_err(|_| 1)? == install::Plan::Upgrade {
+            install::upgrade(&mut device, &pins).map_err(|_| 1)?;
+        } else {
+            install::install(&mut device, &pins).map_err(|_| 1)?;
+        }
         if !silent {
             device.launch().map_err(|_| 2)?;
         }
