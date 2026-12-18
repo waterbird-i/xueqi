@@ -2,13 +2,13 @@ Unicode true
 RequestExecutionLevel user
 SetCompressor /SOLID zlib
 ManifestDPIAware true
-BrandingText "雪栖 Rust · 0.3.0"
+BrandingText "雪栖 Rust · 0.3.1"
 Name "雪栖 Rust"
 Icon "${ROOT}/assets/XueqiRust.ico"
 OutFile "${OUTPUT}"
-VIProductVersion "0.3.0.0"
+VIProductVersion "0.3.1.0"
 VIAddVersionKey "ProductName" "雪栖 Rust"
-VIAddVersionKey "FileVersion" "0.3.0"
+VIAddVersionKey "FileVersion" "0.3.1"
 VIAddVersionKey "FileDescription" "雪栖 Rust · 透明桌面雪景"
 VIAddVersionKey "LegalCopyright" "Frostline © Yorben Vander Sleyen"
 !include "x64.nsh"
