@@ -1,4 +1,4 @@
-# Xueqi Rust · xueqi
+# 雪栖
 
 [简体中文](README.md) · English · [日本語](README.ja.md)
 
@@ -6,9 +6,15 @@ Snow builds up on the desktop, the Dock and window edges. Roll a snowball with a
 
 This independent Rust implementation of [Frostline](https://github.com/waterbird-i/Frostline) uses AppKit and Win32 for desktop integration, WebKit or WebView2 for rendering, and Rust for simulation, scheduling, input and settings. The application and build include their own assets and do not read the original repository.
 
-## Install and quit
+## Download and install
 
-The following instructions apply to the 0.3.0 candidate packages. Downloads have yet to be published.
+[雪栖 v0.3.0](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.0) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/SHA256SUMS)
+
+| Device | Download |
+| --- | --- |
+| macOS · Apple silicon | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-x64.zip) |
+| Windows x64 | [Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-Windows-x64-Setup.exe) · [Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-Windows-x64-Portable.exe) |
 
 - **macOS 13 or later** — Choose `macOS-arm64` on Apple silicon or `macOS-x64` on Intel. Open the DMG, drag **雪栖 Rust** to Applications and double-click the app. You can also open the app extracted from the ZIP.
 - **Windows x64** — Choose `Setup` for a per-user installation or `Portable` to run without installing. WebView2 Runtime and WebGL 2 are required. The portable app can still save preferences.

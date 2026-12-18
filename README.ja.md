@@ -1,4 +1,4 @@
-# 雪栖 Rust · xueqi
+# 雪栖
 
 [简体中文](README.md) · [English](README.en.md) · 日本語
 
@@ -6,9 +6,15 @@
 
 [オリジナル版の Frostline](https://github.com/waterbird-i/Frostline) をもとにした独立した Rust 実装です。入力、設定、物理計算とスケジュール管理は Rust、デスクトップ連携は AppKit と Win32、描画は WebKit または WebView2 が担当します。素材は同梱されており、ビルド時も実行時もオリジナル版のディレクトリを参照しません。
 
-## インストールと終了
+## ダウンロードとインストール
 
-以下は 0.3.0 候補版の手順です。ダウンロード用ファイルはまだ公開していません。
+[雪栖 v0.3.0](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.0) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/SHA256SUMS)
+
+| 環境 | ダウンロード |
+| --- | --- |
+| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-x64.zip) |
+| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-Windows-x64-Portable.exe) |
 
 - **macOS 13 以降** — Apple シリコンは `macOS-arm64`、Intel は `macOS-x64` を選びます。DMG を開き、「雪栖 Rust」を「アプリケーション」にドラッグしてダブルクリックします。ZIP を展開して中のアプリを開くこともできます。
 - **Windows x64** — ユーザーごとにインストールする場合は `Setup`、インストールせずに起動する場合は `Portable` を選びます。WebView2 Runtime と WebGL 2 が必要です。ポータブル版でも設定が保存されることがあります。

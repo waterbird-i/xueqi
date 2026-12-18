@@ -1,4 +1,4 @@
-# 雪栖 Rust · xueqi
+# 雪栖
 
 简体中文 · [English](README.en.md) · [日本語](README.ja.md)
 
@@ -6,19 +6,22 @@
 
 这是 [雪栖原版（Frostline）](https://github.com/waterbird-i/Frostline) 的独立 Rust 实现。Rust 负责模拟、输入、设置和调度，AppKit 与 Win32 负责桌面集成。画面由系统 WebKit 或 WebView2 绘制。资源随应用打包，运行和构建均不读取原版目录。
 
-## 安装和退出
+## 下载和安装
 
-请按设备选择对应的 0.3.0 候选包。这里只说明包的用法，尚未发布下载。
+[雪栖 v0.3.0](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.0) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/SHA256SUMS)
 
-| 设备 | 使用方法 |
+| 设备 | 下载 |
 | --- | --- |
-| macOS 13 或以上，Apple 芯片 | 选择 `macOS-arm64`。打开 DMG，将「雪栖 Rust」拖到「应用程序」，双击打开。也可解压 ZIP 后打开其中的应用。 |
-| macOS 13 或以上，Intel | 选择 `macOS-x64`，安装步骤相同。 |
-| Windows x64 | 安装版选 `Setup`，仅为当前用户安装。免安装运行选 `Portable`。需要 WebView2 Runtime 和可用的 WebGL 2。 |
+| macOS · Apple 芯片 | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-macOS-x64.zip) |
+| Windows x64 | [安装版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-Windows-x64-Setup.exe) · [便携版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.0/Xueqi-0.3.0-Windows-x64-Portable.exe) |
+
+- **macOS 13 或以上** — 打开 DMG，将「雪栖 Rust」拖到「应用程序」，双击打开。也可解压 ZIP 后打开其中的应用。
+- **Windows x64** — 安装版仅为当前用户安装。便携版可直接运行。需要 WebView2 Runtime 和可用的 WebGL 2。
 
 首次启动会展开面板。以后从菜单栏或通知区域打开，也可再次启动应用唤起面板。右键单击图标，选择「退出雪栖」。正常模式会保存设置。启用登录时启动、更换文件夹图标会修改真实登录项或选中的文件夹，请先确认目标。便携版也可能写入用户配置。
 
-macOS 候选仅有临时签名，未经 Apple 公证。本地 Gatekeeper 评估未通过，从网络下载后可能被系统拦截。已在 Apple 芯片 Mac 本地验证启动、退出、重开。Intel 和 Windows 只核过构建和包内容，未做对应真机验证。Windows 包无发布者签名。
+macOS 版仅有临时签名，未经 Apple 公证。本地 Gatekeeper 评估未通过，从网络下载后可能被系统拦截。已在 Apple 芯片 Mac 本地验证启动、退出、重开。Intel 和 Windows 只核过构建和包内容，未做对应真机验证。Windows 包无发布者签名。
 
 ## 互动
 
