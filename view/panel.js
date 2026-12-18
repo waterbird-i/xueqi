@@ -182,6 +182,9 @@ function renderStats() {
 }
 
 // inputs
+$('#tip').addEventListener('toggle', ({ currentTarget }) => {
+  if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest' });
+});
 $('#enabled').addEventListener('change', (e) => { settings.enabled = e.target.checked; api.set('enabled', e.target.checked); render(); });
 $$('input[type=range][data-set]').forEach((r) => {
   r.addEventListener('input', () => {

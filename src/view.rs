@@ -132,6 +132,11 @@ pub fn panel(isolated: bool) -> String {
                 "../../assets/dodo/idle.png",
                 &image("png", include_bytes!("../assets/dodo/idle.png")),
             ));
+        } else if line.contains("../assets/wechat-tip.png") {
+            out.push_str(&line.replace(
+                "../assets/wechat-tip.png",
+                &image("png", include_bytes!("../assets/wechat-tip.png")),
+            ));
         } else {
             out.push_str(line)
         }

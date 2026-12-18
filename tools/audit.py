@@ -13,6 +13,10 @@ ID = 'io.github.waterbird-i.xueqi.rust'
 LOADER = '86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5'
 FROZEN = {line.split('  ', 1)[1]: line.split('  ', 1)[0]
           for line in (ROOT / 'tools/frozen.sha256').read_text().splitlines()}
+# Rust 版开发者提供的原图，独立于上游冻结清单。
+LOCAL_ASSETS = {
+    'assets/wechat-tip.png': 'a04ffde58cb3689a3463a854fc32e588df11b6d7e599a2c03f8189b9b69d3ca4',
+}
 # 每个编译入应用的展示文件都应有审阅目的和来源。源文件哈希相等只允许用于列出的展示资源。
 ART = {
     'atlas.js': ('src/overlay/engine/atlas.js', '纹理图集'),
@@ -122,7 +126,7 @@ def review_assets(root, issues):
         if name.startswith('XueqiRust.'):
             base = 'build/icon.png' if name.endswith('.icns') else 'build/icon-win.png'
             row['generatedBy'] = 'tools/icons.py'
-        row.update(source=base, sourceSha256=FROZEN.get(base))
+        row.update(source=base, sourceSha256=LOCAL_ASSETS.get(base, FROZEN.get(base)))
         if not row['sourceSha256'] or ('generatedBy' not in row and row['sha256'] != row['sourceSha256']):
             issues.append('资源来源不匹配 ' + name)
     return assets

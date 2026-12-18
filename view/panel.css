@@ -73,7 +73,7 @@ h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
 #status { margin: 2px 0 0; color: var(--muted); font-size: 12px; transition: opacity 0.3s; }
 
 .switch input, .toggle input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.switch input:focus-visible + .track, .toggle input:focus-visible + i, button:focus-visible {
+.switch input:focus-visible + .track, .toggle input:focus-visible + i, button:focus-visible, summary:focus-visible {
   outline: 2px solid var(--ice);
   outline-offset: 2px;
 }
@@ -218,6 +218,12 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.18); box-sha
 .toggle input:checked + i { background: linear-gradient(90deg, var(--ice-2), var(--ice)); }
 .toggle input:checked + i::after { transform: translateX(15px); }
 #q-hint { color: var(--faint); }
+#tip { scroll-margin-bottom: 12px; }
+#tip summary { cursor: pointer; }
+#tip summary::-webkit-details-marker { display: none; }
+#tip svg { flex: none; margin-inline: 10px; color: var(--ice); transition: transform .2s var(--ease); }
+#tip[open] svg { transform: rotate(45deg); }
+#tip img { display: block; width: 172px; max-width: 100%; height: auto; margin: 8px auto 14px; border-radius: 12px; background: #fff; }
 
 /* 伙伴图鉴沿用客户端的蓝色书封、绿色装订环和白纸，收进一页竖版面板。 */
 .characters { gap: 6px; border-radius: 15px; }
