@@ -2,6 +2,8 @@
 
 [简体中文](README.md) · English · [日本語](README.ja.md)
 
+This repository contains the Rust version of Xueqi. The [Electron version of Xueqi](https://github.com/waterbird-i/Frostline) lives in a separate repository.
+
 Snow builds up on the desktop, the Dock and window edges. Roll a snowball with a slow horizontal stroke, stack three to make a snowman, or carry the black-and-white dodo above a window. It lands on the first visible ledge below its feet and follows the window when you move or resize it.
 
 This independent Rust implementation of [Frostline](https://github.com/waterbird-i/Frostline) uses AppKit and Win32 for desktop integration, WebKit or WebView2 for rendering, and Rust for simulation, scheduling, input and settings. The application and build include their own assets and do not read the original repository.

@@ -2,6 +2,8 @@
 
 [简体中文](README.md) · [English](README.en.md) · 日本語
 
+このリポジトリは雪栖の Rust 版です。[Electron 版の雪栖](https://github.com/waterbird-i/Frostline) は別のリポジトリで開発しています。
+
 デスクトップや Dock、ウインドウの上端に雪が積もります。ゆっくり横になぞって雪玉を作り、3 個重ねると雪だるまになります。白黒の dodo をウインドウの上で放すと、足元から下にある最初の見える縁に着地し、ウインドウの移動やサイズ変更に合わせて動きます。
 
 [オリジナル版の Frostline](https://github.com/waterbird-i/Frostline) をもとにした独立した Rust 実装です。入力、設定、物理計算とスケジュール管理は Rust、デスクトップ連携は AppKit と Win32、描画は WebKit または WebView2 が担当します。素材は同梱されており、ビルド時も実行時もオリジナル版のディレクトリを参照しません。

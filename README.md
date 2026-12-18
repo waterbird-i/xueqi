@@ -2,6 +2,8 @@
 
 简体中文 · [English](README.en.md) · [日本語](README.ja.md)
 
+这里是雪栖的 Rust 版。另有独立的 [Electron 版雪栖](https://github.com/waterbird-i/Frostline)。
+
 雪栖把会累积的雪带到桌面和窗口上。缓慢横划可以滚雪球，快速划过只拨开表层。把雪球叠成雪人，或把黑白 dodo 拖到窗口上方，看它落到最先经过的可见窗沿，随窗口移动和缩放。
 
 这是 [雪栖原版（Frostline）](https://github.com/waterbird-i/Frostline) 的独立 Rust 实现。Rust 负责模拟、输入、设置和调度，AppKit 与 Win32 负责桌面集成。画面由系统 WebKit 或 WebView2 绘制。资源随应用打包，运行和构建均不读取原版目录。
