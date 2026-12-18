@@ -179,18 +179,20 @@ fn fast_sweeps_limit_slope_and_clear_in_stages() {
                         "depth={depth} window={window} above={above} pass={pass} center={center:.6} mean={mean:.6} slope={worst:.6}"
                     );
                     assert_eq!(p.counts[CLUMP as usize], 0);
-                    assert!(worst <= 0.50001, "slope={worst}");
+                    if pass < 3 {
+                        assert!(worst <= pass as f32 * 0.5 + 0.00001, "slope={worst}");
+                    }
                     assert!(play.stacks.is_empty());
                     if depth <= 8. {
                         assert!(center < 0.1 && mean < 0.1);
                         break;
                     }
-                    let target = if depth == 40. {
-                        [16., 6.4, 0.]
-                    } else {
-                        [32., 12.8, 4.8]
-                    };
-                    assert!((center - target[pass - 1]).abs() < 0.1);
+                    if pass == 1 && !window {
+                        let baseline = if depth == 40. { 16.005987 } else { 32.010666 };
+                        assert!((center - baseline).abs() < 0.00001);
+                    }
+                    let target = depth * [0.4, 0.08, 0.][pass - 1];
+                    assert!((center - target).abs() < 0.15);
                     if above != 5. {
                         break;
                     }
@@ -226,6 +228,99 @@ fn fast_sweeps_scale_with_speed_and_share_one_budget_on_reversal() {
             assert!(play.stacks.is_empty());
         }
     }
+}
+
+#[test]
+fn fast_sweeps_open_short_gaps_on_repeated_passes() {
+    let dt = 1. / 60.;
+    for depth in [40., 80.] {
+        for length in [150, 200] {
+            let mut l = Ledges::new(Area::full(1400., 800.));
+            l.ground.h.fill(depth);
+            let mut stroke = Stroke::default();
+            let mut play = Play::default();
+            let mut p = Particles::new(14000, 38298);
+            let frames = length / 25;
+            for pass in 1..=3 {
+                let mut peak = 0_f64;
+                let slope = |r: &Roof| {
+                    r.h.windows(2)
+                        .map(|h| (h[0] - h[1]).abs() as f64 / CELL)
+                        .fold(0., f64::max)
+                };
+                for i in 0..=frames + 60 {
+                    let offset = i as f64 * 25. - length as f64 / 2.;
+                    let x = if pass == 2 {
+                        600. - offset
+                    } else {
+                        600. + offset
+                    };
+                    let cursor = (i <= frames).then(|| Point::new(x, 795.));
+                    stroke.sample(cursor, dt, &mut l, &mut play, &mut p);
+                    p.step(
+                        dt,
+                        &mut l,
+                        Weather {
+                            time: i as f64 * dt,
+                            wind: 0.,
+                            cursor: None,
+                            deposit: 0.,
+                        },
+                    );
+                    l.ground.relax(dt, &mut vec![]);
+                    peak = peak.max(slope(&l.ground));
+                }
+                let r = &l.ground;
+                let profile = (0..=8)
+                    .map(|i| r.height(500. + i as f64 * 25.))
+                    .collect::<Vec<_>>();
+                let center = profile[4];
+                let settled = slope(r);
+                println!(
+                    "length={length} depth={depth} pass={pass} center={center:.6} peak={peak:.6} settled={settled:.6} profile={profile:.6?}"
+                );
+                match pass {
+                    1 => assert!(peak <= 0.50001 && center >= f64::from(depth) * 0.4),
+                    2 => assert!(peak <= 1.00001 && center <= f64::from(depth) * 0.2),
+                    _ => assert!(center <= if depth == 40. { 3. } else { 8. }),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn fast_sweeps_repeat_per_column_and_expire_while_idle() {
+    let mut l = Ledges::new(Area::full(1400., 800.));
+    let mut stroke = Stroke::default();
+    let mut play = Play::default();
+    let mut p = Particles::new(14000, 38298);
+    let mut pass = |from: i32, to: i32, gap: f64| {
+        stroke.sample(None, gap, &mut l, &mut play, &mut p);
+        // 恢复平地隔离历史命中与地形的影响，直接比较同一笔的不同级别。
+        l.ground.h.fill(80.);
+        for x in (from..=to).step_by(25) {
+            stroke.sample(
+                Some(Point::new(x as f64, 795.)),
+                1. / 60.,
+                &mut l,
+                &mut play,
+                &mut p,
+            );
+        }
+        if to == 1200 && gap <= 3. {
+            // 连划三级、二级、首笔交界处不应有 16 点的直壁。
+            let middle = &l.ground.h[(400. / CELL) as usize..=(1000. / CELL) as usize];
+            for pair in middle.windows(2) {
+                assert!((0.0..=2.5).contains(&(pair[1] - pair[0])), "{pair:?}");
+            }
+        }
+        [400., 700., 1000.].map(|x| l.ground.height(x))
+    };
+    assert_eq!(pass(200, 550, 1.), [32., 80., 80.]);
+    assert_eq!(pass(200, 850, 1.), [16., 32., 80.]);
+    assert_eq!(pass(200, 1200, 1.), [0., 16., 32.]);
+    assert_eq!(pass(200, 1200, 3.1), [32.; 3]);
 }
 
 #[test]

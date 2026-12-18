@@ -23,6 +23,7 @@ const GAP: f64 = 1. / 60.;
 struct Sample {
     prev: Cursor,
     cur: Cursor,
+    time: f64,
     dt: f64,
     length: f64,
 }
@@ -89,6 +90,7 @@ pub struct Stroke {
     trail: Vec<Sample>,
     sweep_roof: Option<u64>,
     sweeps: BTreeMap<u64, sweep::Sweep>,
+    history: sweep::History,
     pub sweeping: bool,
     pub starting: bool,
     base: f64,
@@ -107,6 +109,7 @@ impl Default for Stroke {
             trail: Vec::with_capacity(MAX_SAMPLES),
             sweep_roof: None,
             sweeps: BTreeMap::new(),
+            history: sweep::History::default(),
             sweeping: false,
             starting: true,
             base: 0.,
@@ -128,6 +131,11 @@ impl Stroke {
         })
     }
     pub fn reset(&mut self) {
+        // 暂停、切换设置或拖拽会中断采样，恢复后不沿用旧的连划记录。
+        self.history = sweep::History::default();
+        self.end_stroke();
+    }
+    fn end_stroke(&mut self) {
         self.cursor = None;
         self.trail.clear();
         self.sweeping = false;
@@ -152,10 +160,11 @@ impl Stroke {
         play: &mut Play,
         p: &mut Particles,
     ) -> Option<Cursor> {
+        self.history.advance(dt);
         self.rolled.clear();
         self.swept.clear();
         let Some(pos) = pos.filter(|v| dt > 0. && dt <= 0.25 && Play::inside(l, v.x, v.y)) else {
-            self.reset();
+            self.end_stroke();
             return None;
         };
         let mut cur = Cursor {
@@ -218,7 +227,7 @@ impl Stroke {
                         p,
                     );
                 }
-                self.reset();
+                self.end_stroke();
                 self.cursor = Some(cur);
                 return Some(cur);
             }
@@ -237,6 +246,7 @@ impl Stroke {
         self.trail.push(Sample {
             prev,
             cur,
+            time: self.history.now,
             dt,
             length,
         });
@@ -329,6 +339,7 @@ impl Stroke {
         Sample {
             prev,
             cur,
+            time,
             dt,
             length,
         }: Sample,
@@ -351,6 +362,7 @@ impl Stroke {
         let span = if fast { length } else { dx.abs() };
         let stride = CELL.max(span / 2048.);
         if fast && self.sweeps.is_empty() {
+            self.history.retain(l);
             self.sweeps
                 .extend(l.iter().map(|r| (r.id, sweep::Sweep::new(r))));
         }
@@ -380,7 +392,7 @@ impl Stroke {
                 self.sweeps
                     .entry(roof)
                     .or_insert_with(|| sweep::Sweep::new(r))
-                    .mark(l, r, lx, y, frac);
+                    .mark(l, r, Point::new(lx, y), frac, time, &mut self.history);
                 continue;
             }
             if self.run.is_none_or(|r| r.roof != roof) {
