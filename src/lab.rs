@@ -37,6 +37,9 @@ pub struct Plan {
     pub memory_only: bool,
     pub initial_idle: f64,
     pub freeze_first: bool,
+    pub pose_frames: VecDeque<String>,
+    pub ground_only: bool,
+    pub stack_sample: bool,
     pub skip_first_run: bool,
     pub seed: u64,
     pub prelude: f64,
@@ -219,6 +222,7 @@ impl Lab {
             (432., 123., 720., 444.),
         ]
         .into_iter()
+        .filter(|_| !plan.ground_only)
         .enumerate()
         .map(|(i, (x, y, w, h))| Window {
             id: i as u64 + 1,
@@ -288,7 +292,7 @@ impl Lab {
             self.event(
                 now,
                 "ready",
-                json!({"scene":"Rust","present":"WebGL submission, physical scanout unknown"}),
+                json!({"scene":"Rust","present":"renderer submission, physical scanout unknown"}),
             )?;
         }
         Ok(())
@@ -360,6 +364,9 @@ impl Lab {
             }
             s.step(1. / 120., a, &windows, pointer);
         }
+        if self.plan.stack_sample && self.plan.freeze_first {
+            stack_sample(s);
+        }
     }
     pub fn path(&self, name: &str) -> Option<PathBuf> {
         safe_leaf(name).then(|| self.root.join("captures").join(format!("{name}.png")))
@@ -381,4 +388,81 @@ impl Lab {
         }
         self.event(now, "exit", json!({}))
     }
+}
+
+// 对照图使用正式的取雪、吸附和松手路径，留下一个三球雪人和一个可独立拖动的雪球。
+fn stack_sample(scene: &mut Scene) {
+    for margin in [118., 315., 530., 728.] {
+        roll_sample(scene, margin);
+    }
+    for _ in 0..2 {
+        let [base, source, ..] = scene.play.stacks.as_slice() else {
+            break;
+        };
+        let Some(top) = base.balls.last() else { break };
+        let ball = source.balls[0];
+        let point = Point::new(top.x, top.y - top.r * 0.82 - ball.r * 0.93);
+        if !scene
+            .play
+            .begin(&scene.ledges, ball.id, Point::new(ball.x, ball.y))
+        {
+            break;
+        }
+        scene
+            .play
+            .release(&scene.ledges, point, &mut scene.particles);
+    }
+}
+
+/// 隔离对照只替换显示列表，沿用生产角色姿势、精灵和像素回执。
+pub(crate) fn pose_frame(frame: &mut crate::draw::Frame<'_>, name: &str) -> bool {
+    use crate::{
+        companion::{Character, clips::Action},
+        preview::{self, Kind, Preview},
+    };
+    let Some(mut parts) = name.strip_prefix("pose-").map(|n| n.split('-')) else {
+        return false;
+    };
+    let character = match parts.next() {
+        Some("bird") => Character::Bird,
+        Some("dodo") => Character::Dodo,
+        _ => return false,
+    };
+    let Some(entry) = parts.next().and_then(|id| preview::find(character, id)) else {
+        return false;
+    };
+    let Some(ms) = parts.next().and_then(|s| s.parse::<u32>().ok()) else {
+        return false;
+    };
+    let elapsed = (ms as f64 / 1000.).min(entry.end);
+    let mut demo = Preview::new(entry);
+    if let Kind::Original(clip) = entry.kind {
+        demo.dodo.events.current = Some(Action {
+            name: clip,
+            elapsed,
+        });
+    } else {
+        demo.advance(elapsed)
+    }
+    let mut actors = crate::draw::Actors::default();
+    actors.winter(&demo.ledges, &demo.play, &demo.dodo, elapsed);
+    for car in &demo.fleet.cars {
+        actors.plow(&demo.ledges.ground, car)
+    }
+    if !entry.encounter() {
+        for s in &mut actors.sprites {
+            s.y += 200.;
+            s.x += 120.;
+        }
+    }
+    frame.actors = actors;
+    frame.w = 560.;
+    frame.h = 240.;
+    frame.time = elapsed;
+    frame.clip = Rect::new(0., 0., frame.w, frame.h).into();
+    frame.windows = &[];
+    frame.dock = None;
+    frame.ranges.clear();
+    frame.frost = Default::default();
+    true
 }

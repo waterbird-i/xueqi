@@ -702,6 +702,26 @@ impl Painter {
         seq: u64,
         capture: bool,
     ) -> Frame<'a> {
+        let mut frame = self.display_list(s, dpr, epoch, seq, capture);
+        self.encode(&mut frame);
+        frame
+    }
+    pub(crate) fn encode(&self, frame: &mut Frame<'_>) {
+        frame.piles = STANDARD.encode(&self.piles);
+        frame.flakes = STANDARD.encode(&self.flakes);
+    }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn vertices(&self) -> (&[u8], &[u8]) {
+        (&self.piles, &self.flakes)
+    }
+    pub(crate) fn display_list<'a>(
+        &mut self,
+        s: &'a Scene,
+        dpr: f64,
+        epoch: u64,
+        seq: u64,
+        capture: bool,
+    ) -> Frame<'a> {
         let l = &s.ledges;
         let g = &l.ground;
         let a = l.area;
@@ -738,9 +758,9 @@ impl Painter {
             dock: a.dock.map(|d| d.rect.into()),
             radius: g.rim.map_or(0., |r| r.radius),
             windows: &l.windows,
-            piles: STANDARD.encode(&self.piles),
+            piles: String::new(),
             ranges,
-            flakes: STANDARD.encode(&self.flakes),
+            flakes: String::new(),
             actors,
             capture,
             contact: None,

@@ -10,6 +10,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <ServiceManagement/ServiceManagement.h>
 #import <WebKit/WebKit.h>
+#import "metal.h"
 
 typedef uint64_t ID;
 typedef struct { double x, y, w, h; } XRect;
@@ -845,6 +846,38 @@ void xq_stop(void) {
     tray = nil;
     NSApp.delegate = nil;
 }
+// 同一个画布编号只能对应一种后端。硬件故障后本次运行不再重试设备。
+static BOOL metalFailed;
+bool xq_metal_active(ID key) {
+    return key && [surfaces[@(key)].contentView isKindOfClass:XQMetalView.class];
+}
+void xq_metal_fail(void) {
+    if (metalFailed) return;
+    metalFailed = YES;
+    for (NSNumber *key in surfaces) {
+        if (xq_metal_active(key.unsignedLongLongValue))
+            xq_native(Lost,key.unsignedLongLongValue,0,0,NULL);
+    }
+}
+bool xq_metal_open(ID key, ID screen, XRect bounds, XQSlice shader, XQSlice atlas) {
+    if (!key || metalFailed) return false;
+    XQMetalView *view = [[XQMetalView alloc] initWithFrame:NSMakeRect(0,0,bounds.w,bounds.h) shader:shader atlas:atlas];
+    if (!view) { xq_metal_fail(); return false; }
+    NSPanel *win = makePanel(bounds,NO);
+    view.identifierNumber = key;
+    view.screenNumber = screen;
+    win.contentView = view;
+    win.ignoresMouseEvents = YES;
+    surfaces[@(key)] = win;
+    xq_native(Web,key,0,0,"{\"kind\":\"ready\",\"backend\":\"metal\"}");
+    return true;
+}
+void xq_metal_draw(ID key,const XQDraw *f) {
+    if (metalFailed) { xq_native(Lost,key,0,0,NULL); return; }
+    XQMetalView *view = (XQMetalView *)surfaces[@(key)].contentView;
+    [view submit:f];
+}
+
 void xq_create(ID key, ID screen, XRect bounds, const char *html) {
     if (surfaces[@(key)]) xq_close(key);
     BOOL panel = key == 0;
@@ -885,6 +918,10 @@ void xq_create(ID key, ID screen, XRect bounds, const char *html) {
 }
 // 先核验本进程的画布表、实际窗口和页面归属，再做任何重定位。局部命中窗不在这个表里。
 static BOOL ownsCanvas(ID key, NSPanel *win) {
+    if (xq_metal_active(key)) {
+        XQMetalView *view = (XQMetalView *)win.contentView;
+        return inactivePanel(win) && view.identifierNumber == key && view.window == win;
+    }
     XQView *page = (XQView *)pages[@(key)];
     return key && inactivePanel(win) && page && page.identifierNumber == key &&
         page == win.contentView && page.window == win;
@@ -908,8 +945,9 @@ int xq_canvas(ID key,XRect *out) {
     if (!trustedGeometry()) return 5;
     if (!win.visible) return 3;
     if (!win.onActiveSpace) return 2;
-    XQView *page = (XQView *)pages[@(key)];
-    if (!page.screenNumber || screenIdentifier(win.screen) != page.screenNumber) return 4;
+    ID screen = xq_metal_active(key) ? ((XQMetalView *)win.contentView).screenNumber :
+                                     ((XQView *)pages[@(key)]).screenNumber;
+    if (!screen || screenIdentifier(win.screen) != screen) return 4;
     if (!isfinite(win.alphaValue) || fabs(win.alphaValue - (passive ? .01 : 1.)) > .00001 || win.opaque) return 4;
     if (win.level != NSScreenSaverWindowLevel || (win.collectionBehavior & skyBehavior())!=skyBehavior()) return 4;
     *out=global([win convertRectToScreen:win.contentView.frame]);

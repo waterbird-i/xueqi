@@ -10,6 +10,7 @@
 !/examples/retire.rs
 /tools/*
 !/tools/mac-package.sh
+!/tools/metal-atlas.m
 !/tools/mac-festive.command
 !/tools/windows-package.sh
 !/tools/windows-link.sh

@@ -184,10 +184,7 @@ impl Desktop {
         self.serial += 1;
         s.restart(self.serial, now);
         // 新页面未 ready 前不反复显示。即使平台创建失败也保留模型，按屏退避重试。
-        if let Err(error) = self
-            .native
-            .create(s.web, id, s.display.monitor.bounds, view::overlay())
-        {
+        if let Err(error) = create_sky(&mut self.native, s.web, id, s.display.monitor.bounds) {
             s.defer_rebuild(now);
             eprintln!("第 {id} 屏重建失败：{error}");
         }
@@ -216,7 +213,7 @@ impl Desktop {
                 l.event(
                     now,
                     "capture",
-                    json!({"name":name,"seq":r.seq,"screen":screen}),
+                    json!({"name":name,"seq":r.seq,"screen":screen,"ink":r.ink,"accepted":accepted}),
                 )?;
             }
         }
@@ -491,6 +488,8 @@ impl Desktop {
     }
     pub(super) fn event(&mut self, event: Event) -> io::Result<()> {
         match event {
+            #[cfg(target_os = "macos")]
+            Event::Metal(web, receipt) => self.receipt(web, *receipt)?,
             Event::Web(web, text) => self.page(web, &text)?,
             Event::Lost(web) => self.rebuild(web)?,
             Event::Mouse(token, kind, p) => self.mouse(token, kind, p),

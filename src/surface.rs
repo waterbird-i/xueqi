@@ -333,7 +333,7 @@ impl Surface {
         }
         let stepped = start.elapsed().as_secs_f64();
         self.seq += 1;
-        let mut frame = self.painter.frame(
+        let mut frame = self.painter.display_list(
             &self.scene,
             self.display.monitor.dpi,
             self.owner.epoch,
@@ -355,11 +355,37 @@ impl Surface {
             };
             frame.contact = clip.map(|v| (v, v.times().len()));
         }
+        let proof = capture
+            .as_deref()
+            .is_some_and(|name| crate::lab::pose_frame(&mut frame, name));
         frame.delay_ack = delay_ack;
         frame.draw_delay = draw_delay;
         let drawn = start.elapsed().as_secs_f64();
-        let text = serde_json::to_string(&frame)?;
-        let sent = start.elapsed().as_secs_f64();
+        #[cfg(target_os = "macos")]
+        let native = crate::platform::metal::draw(
+            self.web,
+            &frame,
+            if proof {
+                (&[], &[])
+            } else {
+                self.painter.vertices()
+            },
+        );
+        #[cfg(not(target_os = "macos"))]
+        let native = false;
+        let text = if native {
+            String::new()
+        } else {
+            if !proof {
+                self.painter.encode(&mut frame);
+            }
+            serde_json::to_string(&frame)?
+        };
+        let sent = if native {
+            drawn
+        } else {
+            start.elapsed().as_secs_f64()
+        };
         self.waiting = Some(Flight {
             screen: self.owner.screen,
             epoch: self.owner.epoch,
@@ -378,7 +404,7 @@ impl Surface {
             token: self.scene.token,
             step_ms: (stepped - sample) * 1000.,
             paint_ms: (drawn - stepped) * 1000.,
-            serialize_ms: (sent - drawn) * 1000.,
+            serialize_ms: if native { 0. } else { (sent - drawn) * 1000. },
             sent,
             capture,
         });

@@ -242,6 +242,8 @@ impl Desktop {
                     self.rebuild(s.web)?;
                 }
             }
+            #[cfg(target_os = "macos")]
+            "metalLost" if self.fixed() => platform::metal::fail(),
             "panelLost" if self.panel.resident => self.rebuild(0)?,
             "panelShot" => {
                 if let Some(path) = self.lab.as_ref().and_then(|l| l.path(&name)) {

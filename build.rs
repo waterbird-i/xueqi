@@ -7,14 +7,19 @@ fn main() {
     }
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rerun-if-changed=native/mac.m");
+        for file in ["native/metal.h", "native/metal.m", "native/ink.m"] {
+            println!("cargo:rerun-if-changed={file}");
+        }
         cc::Build::new()
-            .file("native/mac.m")
+            .files(["native/mac.m", "native/metal.m", "native/ink.m"])
             .flag("-fobjc-arc")
             .flag("-fblocks")
             .flag("-Werror=implicit-function-declaration")
             .compile("xueqi_native");
         for name in [
             "AppKit",
+            "Metal",
+            "ImageIO",
             "IOKit",
             "CoreGraphics",
             "QuartzCore",

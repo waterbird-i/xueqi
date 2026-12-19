@@ -23,6 +23,14 @@ mod events;
 mod exercise;
 mod recovery;
 mod trials;
+fn create_sky(native: &mut Native, web: u64, screen: u64, bounds: Rect) -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    if platform::metal::open(web, screen, bounds) {
+        return Ok(());
+    }
+    native.create(web, screen, bounds, view::overlay())
+}
+
 pub struct Desktop {
     native: Native,
     store: Store,
@@ -307,7 +315,7 @@ impl Desktop {
                 let mut s = Surface::new(self.serial, display, area, scene, time);
                 s.visible = active;
                 s.running = active;
-                if let Err(error) = self.native.create(s.web, m.id, m.bounds, view::overlay()) {
+                if let Err(error) = create_sky(&mut self.native, s.web, m.id, m.bounds) {
                     // 单屏创建失败不能终止剩余桌面或让局部窗口继续接收点击。
                     eprintln!("无法创建第 {} 屏画布：{error}", m.id);
                     s.defer_rebuild(time);

@@ -187,7 +187,20 @@ impl Desktop {
                 let (list, capture, delay_ack, draw_delay) = if let Some(l) = &mut self.lab
                     && fixed
                 {
-                    let capture = if m.primary { l.capture.take() } else { None };
+                    let capture = if m.primary {
+                        l.capture.take().or_else(|| {
+                            if l.plan.passive {
+                                l.plan
+                                    .pose_frames
+                                    .pop_front()
+                                    .filter(|name| name.starts_with("pose-") && safe_leaf(name))
+                            } else {
+                                None
+                            }
+                        })
+                    } else {
+                        None
+                    };
                     if m.primary {
                         s.input_seq = l.input_seq;
                     }
@@ -219,7 +232,9 @@ impl Desktop {
                 if s.scene.frost.visible() {
                     self.next_idle = self.next_idle.min((now * 1000.) as u64 + FROST_POLL_MS);
                 }
-                self.native.send(s.web, &text);
+                if !text.is_empty() {
+                    self.native.send(s.web, &text);
+                }
                 if m.primary && s.scene.holiday.gift.is_some() {
                     self.record_gift(id);
                 }

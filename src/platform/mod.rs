@@ -87,6 +87,8 @@ pub enum PanelSource {
 
 #[derive(Debug)]
 pub enum Event {
+    #[cfg(target_os = "macos")]
+    Metal(u64, Box<crate::surface::Receipt>),
     Web(u64, String),
     Lost(u64),
     Command {
@@ -142,10 +144,13 @@ pub(crate) fn discard_page(id: u64) {
         set_zone(None);
     }
     EVENTS.with_borrow_mut(|events| {
-        events.retain(|event| {
-        !(matches!(event, Event::Web(web, _) | Event::Lost(web) | Event::Hide(web) if *web == id)
-            || id==0 && matches!(event,Event::Drop(..)|Event::Picked(..)|Event::Hover(..)))
-    })
+        events.retain(|event| match event {
+            #[cfg(target_os = "macos")]
+            Event::Metal(web, _) => *web != id,
+            Event::Web(web, _) | Event::Lost(web) | Event::Hide(web) => *web != id,
+            Event::Drop(..) | Event::Picked(..) | Event::Hover(..) => id != 0,
+            _ => true,
+        });
     });
 }
 pub fn next() -> Option<Event> {
@@ -204,6 +209,8 @@ pub fn panel_position(
 
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(target_os = "macos")]
+pub(crate) mod metal;
 #[cfg(target_os = "macos")]
 pub use mac::{Native, scope};
 
