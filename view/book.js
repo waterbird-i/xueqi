@@ -171,8 +171,9 @@ export function compendium() {
   document.addEventListener('visibilitychange', () => play());
   reduced.addEventListener('change', () => play());
   return {
-    init(data) {
+    init(data, action) {
       catalog = data;
+      if (action) selected = { id: action };
       thumbnail(document.querySelector('.characters [data-v=dodo] img'), 'idle');
     },
     render,

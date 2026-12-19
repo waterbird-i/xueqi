@@ -57,24 +57,37 @@ function paintSky(canvas, dots) {
 
 // ------------------------------------------------------------------ tabs
 const tabs = $$('#tabs button');
+const views = $$('.view');
+function rememberPosition() {
+  if (!shown || !document.body.classList.contains('mac')) return;
+  post({ kind: 'position', tab: tabs.findIndex(b => b.classList.contains('on')),
+    scroll: views.map(v => v.scrollTop), action: $('#actions .on')?.dataset.action || '',
+    tip: $('#tip').open, snooze: !$('#snooze-sheet').inert });
+}
+for (const view of views) view.addEventListener('scroll', rememberPosition, { passive: true });
+document.addEventListener('click', rememberPosition);
 function moveInk() {
   const on = $('#tabs button.on');
   const ink = $('#ink');
   ink.style.width = on.offsetWidth + 'px';
   ink.style.transform = `translateX(${on.offsetLeft - 3}px)`;
 }
-tabs.forEach((b, idx) => b.addEventListener('click', () => {
+function selectTab(idx) {
+  const b = tabs[idx];
   const cur = tabs.findIndex((x) => x.classList.contains('on'));
   tabs.forEach((x) => setSelected(x, x === b));
-  $$('.view').forEach((v, i) => {
+  views.forEach((v, i) => {
     v.classList.toggle('on', i === idx);
     v.inert = i !== idx;
     v.classList.toggle('left', i < idx);
   });
   if (cur !== idx) moveInk();
   book.show(b.dataset.tab === 'book');
-  if (b.dataset.tab === 'folders') refreshFolders();
   publishDropZone();
+}
+tabs.forEach((b, idx) => b.addEventListener('click', () => {
+  selectTab(idx);
+  if (b.dataset.tab === 'folders') refreshFolders();
 }));
 requestAnimationFrame(moveInk);
 $('#open-book').addEventListener('click', () => {
@@ -197,8 +210,11 @@ function renderStats() {
 }
 
 // inputs
+let restoringTip = false;
 $('#tip').addEventListener('toggle', ({ currentTarget }) => {
-  if (currentTarget.open) currentTarget.scrollIntoView({ block: 'nearest' });
+  if (currentTarget.open && !restoringTip) currentTarget.scrollIntoView({ block: 'nearest' });
+  restoringTip = false;
+  rememberPosition();
 });
 $('#enabled').addEventListener('change', (e) => { settings.enabled = e.target.checked; api.set('enabled', e.target.checked); render(); });
 $$('input[type=range][data-set]').forEach((r) => {
@@ -437,14 +453,23 @@ receive((packet, parseMs) => {
       PLOW_STEPS = packet.intervals;
       styleId = STYLES.some(s => s.id === packet.style) ? packet.style : STYLES[0].id;
       $('#ver').textContent = 'v' + packet.version + ' · waterbird-i';
-      update = packet.update || update;
-      renderUpdate(update);
-      book.init(packet.catalog);
+      if (!packet.announceUpdate) update = packet.update || update;
+      renderUpdate(packet.update);
+      book.init(packet.catalog, packet.position?.action);
       buildStyles();
       settings = packet.settings;
       runtime = packet.runtime;
       render();
-      refreshFolders();
+      if (packet.position) {
+        const { tab, scroll, tip, snooze } = packet.position;
+        restoringTip = tip;
+        $('#tip').open = tip;
+        if (snooze) showSnooze(true);
+        selectTab(tab);
+        views.forEach((v, i) => { v.scrollTop = scroll[i]; });
+        // 文件夹列表异步返回，内容足够高后才能恢复这一页的滚动位置。
+        refreshFolders().then(() => { folderView.scrollTop = scroll[views.indexOf(folderView)]; });
+      } else refreshFolders();
       moveInk();
       post({ kind: 'mounted' });
       break;
@@ -467,6 +492,7 @@ receive((packet, parseMs) => {
       publishDropZone();
       break;
     case 'shown':
+      if (!packet.value) rememberPosition();
       shown = packet.value;
       book.visible(shown);
       if (shown) {

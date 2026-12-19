@@ -340,7 +340,7 @@ impl Desktop {
         let Some(kind) = v["kind"].as_str() else {
             return Ok(());
         };
-        if self.panel.retrying() || self.panel.ready == (kind == "ready") {
+        if !self.panel.resident || self.panel.ready == (kind == "ready") {
             return Ok(());
         }
         // 隐藏、重建及退出时拒绝有副作用的面板请求。初始化列表和画笔回执不受影响。
@@ -356,6 +356,7 @@ impl Desktop {
             "ready" => {
                 let mut init = self.panel.init(&self.store, wall_ms());
                 init["update"] = self.updater.status();
+                init["announceUpdate"] = json!(std::mem::take(&mut self.panel.announce_update));
                 self.panel_send(init);
                 self.panel_send(json!({"kind":"shown","value":self.panel.shown}));
                 self.stats();
@@ -364,6 +365,7 @@ impl Desktop {
                 self.panel.mounted = true;
                 self.report("mounted", json!({}));
             }
+            "position" => self.panel.remember(v),
             "preview" => {
                 self.panel.book(&v, &self.store);
                 self.report("preview", v);

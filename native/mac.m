@@ -957,6 +957,8 @@ static BOOL focusTargetValid(NSPanel *win, XQView *page) {
 }
 static void deliverPanelFocus(void) {
     if (!focusAfter) return;
+    // 冷启动仅短暂等待 Rust 确认面板已挂载，期间任何新的输入都会使请求失效。
+    if (!focusApproved && CACurrentMediaTime() - focusRequested < 1.) return;
     NSPanel *win = focusPanel;
     XQView *page = focusPage;
     BOOL approved = focusApproved;
@@ -964,7 +966,7 @@ static void deliverPanelFocus(void) {
     // 跟踪期间有后续用户输入（包括移开鼠标）就不补抢焦点。只取间隔，不读键值或屏幕内容。
     double elapsed = CACurrentMediaTime() - focusRequested;
     double idle = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState,kCGAnyInputEventType);
-    if (approved && elapsed >= 0 && isfinite(idle) && idle >= elapsed &&
+    if (approved && elapsed >= 0 && elapsed <= 1. && isfinite(idle) && idle >= elapsed &&
         !NSEvent.pressedMouseButtons && focusTargetValid(win,page) && !win.keyWindow) {
         // 延后请求不强制覆盖另一个应用的激活。逐步重读，避免激活回调使窗口失效。
         [NSApp activateIgnoringOtherApps:NO];
@@ -979,6 +981,10 @@ void xq_show(ID key, XRect bounds, bool visible, bool focus, XQRequest request) 
     // 跟踪结束前最后一拍的动作可能在闭合后才出队。即使已撤销也不能当作新请求。
     BOOL dispatched = !key && request == XQMenu && queuedPanelOpens;
     if (dispatched) queuedPanelOpens--;
+    if (dispatched && focusAfter && !focusPanel && !focusPage) {
+        focusPanel = win;
+        focusPage = (XQView *)pages[@0];
+    }
     if (!key && (!dispatched || !win || !visible || !focus)) forgetPanelFocus();
     if (!win) return;
     showingWindow++;

@@ -35,6 +35,8 @@ pub struct Desktop {
     serial: u64,
     gate: HitGate,
     panel: Panel,
+    #[cfg(target_os = "macos")]
+    pending_panel_focus: Option<u64>,
     folders: Folders,
     life: Lifecycle,
     origin: Instant,
@@ -90,6 +92,8 @@ impl Desktop {
             serial: 0,
             gate: HitGate::default(),
             panel,
+            #[cfg(target_os = "macos")]
+            pending_panel_focus: None,
             folders: Folders::default(),
             life: Lifecycle::default(),
             origin,
@@ -112,11 +116,12 @@ impl Desktop {
         app.sync(true)?;
         app.native
             .menu(app.store.settings.enabled, app.store.snoozed(now));
+        #[cfg(windows)]
         if let Err(error) = app.create_panel() {
             app.panel.disconnected(app.now());
             eprintln!("创建设置面板失败，打开时重试：{error}");
         }
-        // 冻结版在覆盖窗、托盘和面板都已创建后才安装计时器。冷启动图形进程消耗的时间不能算入等待。
+        // 冷启动图形进程消耗的时间不能算入首启等待。
         let armed = app.ms();
         app.life.started = wall_ms();
         app.next_edges = armed + 400;
@@ -361,6 +366,33 @@ impl Desktop {
         self.native
             .create(0, 0, self.panel_bounds(), &view::panel(self.lab.is_some()))
     }
+    #[cfg(target_os = "macos")]
+    fn prepare_panel(&mut self) {
+        if self.panel.resident || self.panel.retrying() {
+            return;
+        }
+        if let Err(error) = self.create_panel() {
+            self.panel.disconnected(self.now());
+            eprintln!("创建设置面板失败，将延迟重试：{error}");
+        }
+    }
+    #[cfg(target_os = "macos")]
+    fn prewarm_panel(&mut self) {
+        if self.panel.shown
+            || self.panel.resident
+            || self.panel.retrying()
+            || !self.screens_ready
+            || !self.life.suspended.is_empty()
+            || self.life.farewell.is_some()
+            || self.gate.down()
+        {
+            return;
+        }
+        self.prepare_panel();
+        // 未点击时也只保留一个空闲周期，不刷新已经存在的页面的回收期限。
+        self.panel.shown_since = self.ms();
+        self.report("panelPrewarm", json!({"resident":self.panel.resident}));
+    }
     fn panel_send(&mut self, payload: Value) {
         if self.panel.ready {
             self.native.send(0, &payload.to_string())
@@ -388,6 +420,10 @@ impl Desktop {
         let previous = self.panel.shown;
         let at = wall_ms();
         self.invalidate();
+        #[cfg(target_os = "macos")]
+        if shown {
+            self.prepare_panel();
+        }
         self.panel.show(shown, self.ms());
         if shown {
             self.life.panel_opened();
@@ -598,6 +634,11 @@ impl Desktop {
         self.updater.finish().map(|_| ())
     }
     fn send_update(&mut self) {
+        if !self.panel.ready {
+            // 手动检查可能在冷启动挂载前完成，初始化时补发一次提示。
+            self.panel.announce_update = self.panel.shown;
+            return;
+        }
         let mut v = self.updater.status();
         v["kind"] = json!("update");
         self.panel_send(v);

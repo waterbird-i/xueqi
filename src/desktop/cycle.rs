@@ -7,6 +7,12 @@ impl Desktop {
             return Ok(());
         }
         let now = self.now();
+        #[cfg(target_os = "macos")]
+        if self.panel.idle(self.ms()) && self.life.farewell.is_none() && !platform::pending() {
+            self.native.close(0);
+            self.panel.release();
+            self.report("panelReleased", json!({"generation":self.panel.generation}));
+        }
         if self.panel.shown && self.life.farewell.is_none() && self.panel.needs_rebuild(now) {
             self.report(
                 "panelTimeout",
@@ -264,6 +270,8 @@ impl Desktop {
             }
             if generation.is_multiple_of(2) {
                 self.canceled_down = true;
+            } else {
+                self.prewarm_panel();
             }
             if self.lab.is_some() {
                 self.report(
@@ -275,7 +283,10 @@ impl Desktop {
             }
         }
         let running = self.cycle()?;
-        if let Some(generation) = boundary.filter(|g| g.is_multiple_of(2)) {
+        if let Some(generation) = boundary {
+            self.pending_panel_focus = generation.is_multiple_of(2).then_some(generation);
+        }
+        if let Some(generation) = self.pending_panel_focus {
             // 先消费本轮的隐藏、退出和二开。这里只批准意图，原生泵在借用归还后才可执行。
             let allowed = running
                 && self.isolated.is_none()
@@ -283,11 +294,15 @@ impl Desktop {
                 && self.life.suspended.is_empty()
                 && self.life.farewell.is_none()
                 && self.panel.shown
-                && self.panel.mounted
-                && self.panel.ready
+                && self.panel.resident
                 && !self.panel.choosing
                 && !platform::pending();
-            self.native.panel_focus_boundary(generation, allowed);
+            // 首次从菜单打开时网页仍在加载。原生侧继续核验输入、窗口和菜单代次。
+            if !allowed || self.panel.mounted {
+                self.pending_panel_focus = None;
+                self.native
+                    .panel_focus_boundary(generation, allowed && self.panel.ready);
+            }
         }
         Ok(running.then(|| self.wait()))
     }

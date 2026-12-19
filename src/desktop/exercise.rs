@@ -242,6 +242,7 @@ impl Desktop {
                     self.rebuild(s.web)?;
                 }
             }
+            "panelLost" if self.panel.resident => self.rebuild(0)?,
             "panelShot" => {
                 if let Some(path) = self.lab.as_ref().and_then(|l| l.path(&name)) {
                     self.native.snapshot(0, &path)?;
@@ -344,7 +345,9 @@ impl Desktop {
     pub(super) fn exercise(&mut self) -> io::Result<()> {
         let now = self.now();
         if self.lab.as_ref().is_some_and(|l| l.active.is_none()) {
-            if !self.panel.mounted || !self.surfaces.values().all(|s| s.ready) {
+            if ((self.panel.resident || self.panel.shown) && !self.panel.mounted)
+                || !self.surfaces.values().all(|s| s.ready)
+            {
                 if now > 14. {
                     return Err(io::Error::new(io::ErrorKind::TimedOut, "隔离页面未就绪"));
                 }
@@ -359,6 +362,25 @@ impl Desktop {
             self.lab.as_mut().unwrap().begin(now)?;
         }
         for _ in 0..12 {
+            // 冷启动只阻塞依赖面板的操作，隐藏和退出仍能取消尚在加载的页面。
+            if self.panel.shown
+                && !self.panel.mounted
+                && self
+                    .lab
+                    .as_ref()
+                    .and_then(|l| l.plan.actions.front())
+                    .is_some_and(|op| {
+                        matches!(
+                            op["op"].as_str(),
+                            Some("verify" | "panelShot" | "pick" | "drop")
+                        )
+                    })
+            {
+                if self.ms().saturating_sub(self.panel.shown_since) > 14_000 {
+                    return Err(io::Error::new(io::ErrorKind::TimedOut, "隔离面板未就绪"));
+                }
+                break;
+            }
             let Some(op) = self.lab.as_mut().and_then(|l| l.next_action(now)) else {
                 break;
             };

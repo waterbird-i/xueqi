@@ -629,3 +629,51 @@ fn a_disconnected_panel_never_reopens_hidden_or_retires_the_same_frame_twice() {
     assert!(!panel.needs_rebuild(1000.));
     assert_eq!(panel.outstanding(), 0);
 }
+
+#[test]
+fn idle_panel_releases_once_without_retry_or_stale_authority() {
+    let store = Store::open(common::fresh("panel-idle"));
+    let mut panel = Panel::default();
+    assert!(!panel.resident && !panel.idle(60000) && !panel.needs_rebuild(60.));
+    panel.restart(60.);
+    panel.init(&store, 60000);
+    panel.mounted = true;
+    panel.show(true, 60000);
+    panel.folder_view = true;
+    let ticket = panel.pick().unwrap();
+    assert!(!panel.idle(70000));
+    panel.frame(70.).unwrap();
+    let seq = panel.waiting.unwrap();
+    panel.show(false, 70000);
+    assert!(!panel.picked(ticket) && !panel.idle(74999));
+    panel.show(true, 74999);
+    assert!(!panel.idle(80000));
+    panel.show(false, 80000);
+    assert!(panel.idle(85000));
+    panel.release();
+    assert!(!panel.idle(90000) && !panel.retrying() && !panel.resident);
+    assert!(!panel.mounted && !panel.ready && !panel.folder_view);
+    assert_eq!((panel.retired, panel.outstanding()), (1, 0));
+    panel.restart(90.);
+    assert!(!panel.ack(seq) && !panel.picked(ticket));
+    assert!(panel.needs_rebuild(98.01));
+}
+
+#[test]
+fn panel_restores_only_bounded_ui_state_across_recreation() {
+    let store = Store::open(common::fresh("panel-position"));
+    let mut panel = Panel::default();
+    panel.restart(0.);
+    assert!(panel.init(&store, 0)["position"].is_null());
+    panel.mounted = true;
+    let position =
+        json!({"tab":1,"scroll":[0.,45.5,80.,0.],"action":"kick","tip":false,"snooze":true});
+    let mut message = position.clone();
+    message["grant"] = json!(99);
+    panel.remember(message);
+    panel
+        .remember(json!({"tab":8,"scroll":[0.,0.,0.,0.],"action":"bad","tip":true,"snooze":false}));
+    panel.release();
+    panel.restart(10.);
+    assert_eq!(panel.init(&store, 10000)["position"], position);
+}

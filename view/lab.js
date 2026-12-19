@@ -42,7 +42,9 @@ window.xqLab = packet => {
   if (source !== lastOriginal) originalChanges++;
   lastOriginal = source;
   const visible = query('[data-view].on');
+  if (Number.isFinite(packet.scroll)) visible.scrollTop = packet.scroll;
   const info = {
+    scroll: visible.scrollTop, update: query('#update').textContent, tip: query('#tip').open,
     kind:'verified', ticket:packet.ticket, matched:!!target, version:query('#ver').textContent,
     active:document.activeElement?.id, tab:visible?.dataset.view,
     character:query('.characters .on')?.dataset.v, title:query('#action-name').textContent,

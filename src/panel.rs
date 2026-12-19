@@ -5,7 +5,18 @@ use crate::{
     runtime::Store,
     settings::PLOW_INTERVALS,
 };
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+// 只保存界面位置，不保存文件夹路径、授权或网页内容。
+#[derive(Deserialize, Serialize)]
+struct PanelPosition {
+    tab: u8,
+    scroll: [f64; 4],
+    action: String,
+    tip: bool,
+    snooze: bool,
+}
 
 struct Dot {
     x: f64,
@@ -71,6 +82,9 @@ impl Sky {
     }
 }
 pub struct Panel {
+    pub resident: bool,
+    pub announce_update: bool,
+    position: Option<PanelPosition>,
     pub shown: bool,
     pub ready: bool,
     pub shown_since: u64,
@@ -102,6 +116,9 @@ pub struct Panel {
 impl Default for Panel {
     fn default() -> Self {
         Self {
+            resident: false,
+            announce_update: false,
+            position: None,
             shown: false,
             ready: false,
             mounted: false,
@@ -157,14 +174,36 @@ impl Panel {
         self.folder_view = false;
         crate::platform::set_zone(None);
     }
-    /// 只在旧页面已销毁后退休在途帧。重复报错沿用同一重试时刻。
-    pub fn disconnected(&mut self, now: f64) {
+    pub fn remember(&mut self, data: Value) {
+        if self.mounted
+            && let Ok(pos) = serde_json::from_value::<PanelPosition>(data)
+            && pos.tab < 4
+            && pos.action.len() <= 64
+        {
+            self.position = Some(pos);
+        }
+    }
+    pub fn idle(&self, ms: u64) -> bool {
+        self.resident
+            && !self.shown
+            && !self.choosing
+            && ms.saturating_sub(self.shown_since) >= 5000
+    }
+    /// 仅在原生页面已销毁后退休在途帧，正常释放不计入故障退避。
+    pub fn release(&mut self) {
+        self.resident = false;
+        self.announce_update = false;
         self.leave_folders();
         self.ready = false;
         self.mounted = false;
+        self.preview = None;
+        self.still = None;
         if self.waiting.take().is_some() {
             self.retired += 1;
         }
+    }
+    pub fn disconnected(&mut self, now: f64) {
+        self.release();
         let earliest = if self.restarts == 0 {
             now
         } else {
@@ -176,21 +215,17 @@ impl Panel {
         self.retry_at.is_some()
     }
     pub fn restart(&mut self, now: f64) {
-        self.retry_at = None;
-        self.leave_folders();
-        if self.waiting.take().is_some() {
-            self.retired += 1;
-        }
-        if self.generation > 0 {
+        if self.resident || self.retrying() {
             self.restarts = self.restarts.saturating_add(1);
+        } else {
+            self.restarts = 0;
         }
+        self.release();
+        self.retry_at = None;
+        self.resident = true;
         self.created = now;
         self.generation += 1;
-        self.ready = false;
-        self.mounted = false;
         self.revision = 0;
-        self.preview = None;
-        self.still = None;
         self.last_draw = 0.;
     }
     pub fn needs_rebuild(&self, now: f64) -> bool {
@@ -199,6 +234,9 @@ impl Panel {
         }
         if let Some(when) = self.retry_at {
             return self.shown && now >= when;
+        }
+        if !self.resident {
+            return false;
         }
         if !self.mounted {
             return now - self.created > 8. * (1_u64 << self.restarts.min(3)) as f64;
@@ -222,6 +260,7 @@ impl Panel {
         obj.insert("intervals".into(), json!(PLOW_INTERVALS));
         obj.insert("style".into(), json!(self.style));
         obj.insert("catalog".into(), preview::catalog());
+        obj.insert("position".into(), json!(self.position));
         value
     }
     pub fn show(&mut self, value: bool, now: u64) {
