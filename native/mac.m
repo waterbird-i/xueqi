@@ -34,7 +34,10 @@ static NSMutableDictionary<NSNumber *, NSPanel *> *surfaces;
 static NSMutableDictionary<NSNumber *, WKWebView *> *pages;
 static NSMutableSet<NSNumber *> *dockWindows, *aboveDock;
 static NSMutableArray *watchers;
-static NSTimer *pulseTimer;
+static NSTimer *pulseTimer, *heartbeat;
+static BOOL stallProbe, traceWait;
+bool xq_stall_probe(void) { return stallProbe; }
+bool xq_trace_wait(void) { return traceWait; }
 static NSMenu *contextMenu;
 static double lastPulse;
 static BOOL inMenu, testingBinding, pendingMenu, pendingEnabled, pendingSnooze;
@@ -753,6 +756,18 @@ bool xq_start(bool isolated, bool synthetic, const uint8_t *icon, size_t length)
         }
     }];
     [NSRunLoop.mainRunLoop addTimer:pulseTimer forMode:NSRunLoopCommonModes];
+    stallProbe = scripted && getenv("XQ_STALL_PROBE");
+    traceWait = stallProbe || (scripted && getenv("XQ_HEARTBEAT"));
+    if (traceWait) {
+        __block double previous = CACurrentMediaTime();
+        heartbeat = [NSTimer timerWithTimeInterval:.010 repeats:YES block:^(NSTimer *timer) {
+            (void)timer;
+            double now = CACurrentMediaTime();
+            fprintf(stderr,"XQ_BEAT %.6f %.3f\n",now,(now-previous)*1000.);
+            previous = now;
+        }];
+        [NSRunLoop.mainRunLoop addTimer:heartbeat forMode:NSRunLoopCommonModes];
+    }
     return tray.button != nil;
 }
 // 仅性能对照。禁用设置面板和托盘的真实输入，两边窗口在同样的极低透明度下持续提交。
@@ -786,6 +801,16 @@ static void probeTrackingMode(void) {
             CACurrentMediaTime() - start, trackingTicks, otherTicks);
     }
 }
+// 异步回执已进入 Rust 队列。只唤醒正在等事件的泵，不直接重入 Rust，也不插队到输入之前。
+static BOOL waitingEvent;
+static NSEvent *metalWake;
+void xq_metal_wake(void) {
+    if (!waitingEvent || inMenu || finishPump || metalWake) return;
+    metalWake = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+        location:NSZeroPoint modifierFlags:0 timestamp:CACurrentMediaTime()
+        windowNumber:0 context:nil subtype:0 data1:0 data2:0];
+    [NSApp postEvent:metalWake atStart:NO];
+}
 void xq_pump(double interval, const void *context, XQTick tick) {
     // 已离开 Rust 的可变借用，也尚未安装可重入的跟踪回调。
     if (!inMenu) deliverPanelFocus();
@@ -800,10 +825,14 @@ void xq_pump(double interval, const void *context, XQTick tick) {
             return;
         }
         NSDate *until = interval > 0 ? [NSDate dateWithTimeIntervalSinceNow:interval] : NSDate.distantPast;
+        waitingEvent = YES;
         NSEvent *event = [NSApp nextEventMatchingMask:NSEventMaskAny untilDate:until inMode:NSDefaultRunLoopMode dequeue:YES];
-        if (event && !finishPump) [NSApp sendEvent:event];
+        waitingEvent = NO;
+        if (event == metalWake) metalWake = nil;
+        else if (event && !finishPump) [NSApp sendEvent:event];
         [NSApp updateWindows];
     } @finally {
+        waitingEvent = NO;
         menuTick = NULL;
         tickContext = NULL;
         stopMenuTimer();
@@ -837,6 +866,7 @@ void xq_stop(void) {
     if (watchingHardware) CGDisplayRemoveReconfigurationCallback(hardwareChanged, NULL);
     watchingHardware = NO;
     lastScreenList = nil;
+    [heartbeat invalidate];
     [pulseTimer invalidate];
     xq_disarm(true);
     for (NSNumber *key in surfaces.allKeys) xq_close(key.unsignedLongLongValue);
@@ -848,6 +878,9 @@ void xq_stop(void) {
 }
 // 同一个画布编号只能对应一种后端。硬件故障后本次运行不再重试设备。
 static BOOL metalFailed;
+bool xq_metal_current(XQMetalView *view) {
+    return view && !metalFailed && surfaces[@(view.identifierNumber)].contentView == view;
+}
 bool xq_metal_active(ID key) {
     return key && [surfaces[@(key)].contentView isKindOfClass:XQMetalView.class];
 }

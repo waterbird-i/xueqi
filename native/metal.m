@@ -110,7 +110,30 @@ static MTLRenderPassDescriptor *target(id<MTLTexture> texture) {
     p.colorAttachments[0].clearColor = MTLClearColorMake(0,0,0,0);
     return p;
 }
+// 隔离试跑在窗口完成预热后暂扣可用缓冲，模拟系统合成器迟迟不归还它们。
+static id<CAMetalDrawable> acquireDrawable(CAMetalLayer *layer, BOOL probe, BOOL trace) {
+    if (probe) {
+        @autoreleasepool {
+            id<CAMetalDrawable> held = [layer nextDrawable];
+            if (held) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW,650*NSEC_PER_MSEC),
+                               dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+                    fprintf(stderr,"XQ_RELEASE %d\n",held!=nil);
+                });
+            }
+        }
+    }
+    double start = CACurrentMediaTime();
+    id<CAMetalDrawable> drawable = nil;
+    for (int attempt=0;attempt<3 && !drawable;attempt++) drawable = [layer nextDrawable];
+    double end = CACurrentMediaTime();
+    if (trace && (probe || end-start>.015))
+        fprintf(stderr,"XQ_WAIT %.6f %.6f %d\n",start,end,NSThread.isMainThread);
+    return drawable;
+}
 @implementation XQMetalView {
+    BOOL _probed;
+    dispatch_queue_t _acquire;
     XQResources *_r;
     CAMetalLayer *_metal;
     id<MTLTexture> _depth, _ice;
@@ -122,6 +145,7 @@ static MTLRenderPassDescriptor *target(id<MTLTexture> texture) {
     _r = shared ?: [[XQResources alloc] initWithShader:shader atlas:image];
     if (!_r) return nil;
     shared = _r;
+    _acquire = dispatch_queue_create("xueqi.drawable", DISPATCH_QUEUE_SERIAL);
     _metal = [CAMetalLayer layer];
     _metal.device = _r->device;
     _metal.frame = self.bounds;
@@ -157,24 +181,24 @@ static MTLRenderPassDescriptor *target(id<MTLTexture> texture) {
 }
 
 - (void)submit:(const XQDraw *)f {
-    // 只有隔离试跑会故意延迟画笔。此时复制借用的数据，在真正提交前重新检查窗口。
-    if (f->drawDelay) {
-        XQDraw copy = *f;
-        copy.drawDelay = 0;
-        NSMutableArray *keep = [NSMutableArray array];
-        XQSlice *parts[] = {&copy.occlusion,&copy.piles,&copy.ranges,&copy.sprites[0],&copy.sprites[1],&copy.sprites[2],&copy.sprites[3]};
-        for (unsigned i=0;i<7;i++) if (parts[i]->len) {
-            NSData *data = [NSData dataWithBytes:parts[i]->data length:parts[i]->len];
-            [keep addObject:data];
-            parts[i]->data = data.bytes;
-        }
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,f->drawDelay*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
-            (void)keep;
-            if (self.window.visible) [self submit:&copy];
-        });
-        return;
-    }
     double start = CACurrentMediaTime();
+    // Rust 的临时切片只借到本次调用返回。先放对齐要求最高的 ranges，
+    // 原作帧和整张动作表来自 include_bytes!，可直接引用静态数据。
+    XQDraw copy = *f;
+    XQSlice *parts[] = {&copy.ranges,&copy.occlusion,&copy.piles,
+                        &copy.sprites[0],&copy.sprites[1],&copy.sprites[2],&copy.sprites[3]};
+    size_t total = 0;
+    for (size_t i=0;i<sizeof(parts)/sizeof(*parts);i++) total += parts[i]->len;
+    NSMutableData *keep = [NSMutableData dataWithLength:total];
+    uint8_t *dest = keep.mutableBytes;
+    for (size_t i=0;i<sizeof(parts)/sizeof(*parts);i++) {
+        XQSlice *part = parts[i];
+        if (part->len) {
+            memcpy(dest,part->data,part->len);
+            part->data = dest;
+            dest += part->len;
+        } else part->data = NULL;
+    }
     NSUInteger w = MAX(1,lround(f->w*f->dpr)), h = MAX(1,lround(f->h*f->dpr));
     if (_depth.width!=w || _depth.height!=h) {
         _metal.contentsScale = f->dpr;
@@ -193,8 +217,29 @@ static MTLRenderPassDescriptor *target(id<MTLTexture> texture) {
     }
     // 可读 drawable 只在隔离对照模式下启用。
     if (_metal.framebufferOnly == f->capture) _metal.framebufferOnly = !f->capture;
-    id<CAMetalDrawable> drawable = nil;
-    for (int attempt=0;attempt<3 && !drawable;attempt++) drawable = [_metal nextDrawable];
+    BOOL probe = !_probed && f->seq >= 90 && xq_stall_probe();
+    if (probe) _probed = YES;
+    BOOL trace = xq_trace_wait();
+    CAMetalLayer *layer = _metal;
+    __weak XQMetalView *weakView = self;
+    // 每屏至多一帧在途。工作队列只等待该屏的缓冲，不读窗口、共享图集或 Rust 状态。
+    // 回主线程后先核对窗口身份，重建前排队的任务不能向新窗口提交或触发回退。
+    dispatch_block_t acquire = ^{
+        @autoreleasepool {
+            id<CAMetalDrawable> drawable = acquireDrawable(layer,probe,trace);
+            dispatch_async(dispatch_get_main_queue(),^{
+                XQMetalView *view = weakView;
+                if (!xq_metal_current(view)) return;
+                [view encode:&copy drawable:drawable start:start width:w height:h];
+                (void)keep;
+            });
+        }
+    };
+    if (f->drawDelay) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,f->drawDelay*NSEC_PER_MSEC),_acquire,acquire);
+    else dispatch_async(_acquire,acquire);
+}
+- (void)encode:(const XQDraw *)f drawable:(id<CAMetalDrawable>)drawable
+         start:(double)start width:(NSUInteger)w height:(NSUInteger)h {
     id<MTLCommandBuffer> cmd = [_r->queue commandBuffer];
     if (!drawable || !cmd || drawable.texture.width!=w || drawable.texture.height!=h) { xq_metal_fail(); return; }
     XQResult result = {.epoch=f->epoch,.seq=f->seq,.width=(uint32_t)drawable.texture.width,.height=(uint32_t)drawable.texture.height};
@@ -277,8 +322,11 @@ static MTLRenderPassDescriptor *target(id<MTLTexture> texture) {
         [blit endEncoding];
     }
     [cmd presentDrawable:drawable];
+    __weak XQMetalView *owner = self;
     [cmd addCompletedHandler:^(id<MTLCommandBuffer> done) {
-        if (done.status==MTLCommandBufferStatusError) dispatch_async(dispatch_get_main_queue(),^{ xq_metal_fail(); });
+        if (done.status==MTLCommandBufferStatusError) dispatch_async(dispatch_get_main_queue(),^{
+            if (xq_metal_current(owner)) xq_metal_fail();
+        });
     }];
     [cmd commit];
     result.submitted = CACurrentMediaTime()*1000.;
@@ -299,6 +347,7 @@ static MTLRenderPassDescriptor *target(id<MTLTexture> texture) {
     uint64_t key = self.identifierNumber;
     void (^reply)(void) = ^{
         xq_metal_receipt(key,&result,(XQSlice){png.bytes,png.length});
+        xq_metal_wake();
     };
     if (f->delay) dispatch_after(dispatch_time(DISPATCH_TIME_NOW,f->delay*NSEC_PER_MSEC),dispatch_get_main_queue(),reply);
     else reply();

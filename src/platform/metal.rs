@@ -82,6 +82,9 @@ pub fn open(web: u64, screen: u64, bounds: Rect) -> bool {
         )
     }
 }
+pub fn active(web: u64) -> bool {
+    unsafe { xq_metal_active(web) }
+}
 pub fn fail() {
     unsafe { xq_metal_fail() }
 }
@@ -201,7 +204,7 @@ fn pose(p: Option<Pose>) -> ([f64; 32], Slice) {
     (data, Slice::default())
 }
 pub fn draw(web: u64, f: &Frame<'_>, (piles, flakes): (&[u8], &[u8])) -> bool {
-    if !unsafe { xq_metal_active(web) } {
+    if !active(web) {
         return false;
     }
     let mut occlusion = Vec::with_capacity(f.windows.len() * 6);

@@ -22,12 +22,17 @@ typedef struct {
 } XQResult;
 extern void xq_metal_receipt(uint64_t key,const XQResult *r,XQSlice png);
 extern void xq_metal_fail(void);
+extern void xq_metal_wake(void);
+extern bool xq_stall_probe(void);
+extern bool xq_trace_wait(void);
 
 @interface XQMetalView : NSView
 @property uint64_t identifierNumber,screenNumber;
 - (instancetype)initWithFrame:(NSRect)frame shader:(XQSlice)shader atlas:(XQSlice)atlas;
 - (void)submit:(const XQDraw *)frame;
 @end
+
+extern bool xq_metal_current(XQMetalView *view);
 
 @interface XQInk : NSObject
 - (void)paint:(const XQDraw *)frame texture:(id<MTLTexture>)atlas command:(id<MTLCommandBuffer>)cmd result:(XQResult *)out;

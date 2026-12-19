@@ -28,6 +28,13 @@ impl Desktop {
                 continue;
             }
             if s.should_rebuild(now) {
+                // 驱动的连续空缓冲可能比窗口看门狗更慢。两次重建仍无一帧成功时，
+                // 不再让旧窗口的异步重试和新窗口的创建无限交替。
+                #[cfg(target_os = "macos")]
+                if s.restart_count >= 2 && s.lost(now) && platform::metal::active(s.web) {
+                    platform::metal::fail();
+                    continue;
+                }
                 rebuild.push(s.web)
             } else if s.lost(now) && !s.stalled {
                 lost.push(s.owner.screen)
