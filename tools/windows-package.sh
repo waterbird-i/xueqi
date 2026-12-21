@@ -43,7 +43,7 @@ export XQ_UNINSTALLER_SHA256 XQ_RETIRE_SHA256
 cargo build --locked --offline --target "$target" --release --example retire
 cp "$bin/examples/retire.exe" "$work/setup-manager.exe"
 for mode in Setup Portable; do
-  exe="$out/雪栖-Rust-Windows-x64-$mode-v0.3.2.exe"
+  exe="$out/雪栖-Rust-Windows-x64-$mode-v0.3.3.exe"
   test ! -e "$exe"
   set -- -V3 "-DROOT=$PWD" "-DPAYLOAD=$payload" "-DOUTPUT=$exe" "-DREMOVER=$work/Uninstall.exe" "-DINSTALLER=$work/setup-manager.exe"
   test "$mode" = Setup || set -- "$@" -DPORTABLE

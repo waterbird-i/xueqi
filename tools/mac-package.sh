@@ -33,7 +33,7 @@ for arch in arm64 x64; do
   image=$(mktemp -d "$XQ_TMP/image.XXXXXXXX")
   ditto "$app" "$image/雪栖 Rust.app"
   ln -s /Applications "$image/Applications"
-  dmg="$out/雪栖-Rust-macOS-$arch-v0.3.2.dmg"
+  dmg="$out/雪栖-Rust-macOS-$arch-v0.3.3.dmg"
   hdiutil create -quiet -volname "雪栖 Rust" -fs HFS+ -format UDZO -srcfolder "$image" "$dmg"
   hdiutil verify -quiet "$dmg"
   zip="${dmg%.dmg}.zip"
