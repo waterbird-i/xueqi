@@ -55,7 +55,7 @@ impl Stats {
 }
 #[derive(Debug, Clone)]
 pub struct Scene {
-    pub holiday: crate::festive::Holiday,
+    pub local_date: crate::festive::Local,
     pub tracks: crate::tracks::Tracks,
     pub settings: Settings,
     pub active: bool,
@@ -95,7 +95,7 @@ impl Scene {
             dodo.events.play(Clip::Appear);
         }
         Self {
-            holiday: Default::default(),
+            local_date: Default::default(),
             tracks: Default::default(),
             settings,
             active,
@@ -210,9 +210,6 @@ impl Scene {
         {
             self.reset_input();
         }
-        if settings.festive == crate::settings::Festive::Off || !settings.enabled {
-            self.holiday = Default::default();
-        }
         self.settings = settings.clone();
         self.dodo.character = settings.dodo_character;
         if !settings.dodo {
@@ -247,12 +244,6 @@ impl Scene {
             });
         }
         let c = self.cursor.map(|v| Point::new(v.x, v.y));
-        if !self.leaving
-            && let Some(t) = self.holiday.target(&self.ledges.ground)
-            && c.is_some_and(|p| t.rect.contains(p))
-        {
-            return Some(t);
-        }
         if let Some(t) = self.dodo.target(&self.ledges.ground, c) {
             return Some(t);
         }
@@ -263,36 +254,6 @@ impl Scene {
         }
     }
     pub fn drag(&mut self, e: DragEvent) -> bool {
-        if e.key.id == crate::hit::GIFT {
-            if e.kind == Input::Down {
-                if !self.interactive()
-                    || self.leaving
-                    || !self
-                        .holiday
-                        .target(&self.ledges.ground)
-                        .is_some_and(|t| e.local.is_some_and(|p| t.rect.contains(p)))
-                {
-                    return false;
-                }
-                self.token = Some(e.key.token);
-                self.stroke.reset();
-                return true;
-            }
-            if self.token != Some(e.key.token) {
-                return false;
-            }
-            if e.kind == Input::Up
-                && self.interactive()
-                && !self.leaving
-                && let Some(p) = e.local
-            {
-                self.holiday.open(&self.ledges.ground, p);
-            }
-            if e.kind != Input::Move {
-                self.token = None;
-            }
-            return true;
-        }
         let dodo = e.key.id == DODO;
         if e.kind == Input::Down {
             let Some(p) = e.local else { return false };
@@ -354,8 +315,6 @@ impl Scene {
                 self.reset_input();
                 self.play.clear();
                 self.tracks = Default::default();
-                self.holiday.reward = None;
-                self.holiday.sleigh = None;
                 self.dodo.stop(&mut self.ledges.ground);
                 self.clearing = 1.8;
                 self.bury = 0.;
@@ -593,9 +552,6 @@ impl Scene {
                 &mut self.play,
                 &mut self.particles,
             );
-            for &x in &self.stroke.rolled {
-                self.holiday.reveal(&self.ledges.ground, x);
-            }
         }
     }
     pub fn step(&mut self, elapsed: f64, area: Area, windows: &[Window], cursor: Option<Point>) {
@@ -604,9 +560,6 @@ impl Scene {
         }
         let dt = elapsed.min(1. / 15.);
         self.time += dt;
-        if self.active && self.settings.enabled && self.holiday.date.is_some() {
-            self.holiday.step(elapsed);
-        }
         self.stroke.swept.clear();
         if self.intro > 0. {
             self.intro -= dt;
@@ -666,7 +619,6 @@ impl Scene {
         if self.clearing > 0. {
             self.melt(dt);
         }
-        self.play.festive = self.holiday.date.is_some() && self.active;
         self.fleet
             .update(&mut self.ledges, dt, &mut self.particles, &mut self.play);
         self.play.step(&self.ledges, dt, &mut self.particles);
@@ -726,8 +678,6 @@ impl Scene {
     }
     pub fn visible(&self) -> bool {
         self.clearing > 0.
-            || self.holiday.animated()
-            || self.holiday.target(&self.ledges.ground).is_some()
             || self.play.drag.is_some()
             || self
                 .play
@@ -745,9 +695,8 @@ impl Scene {
     }
     pub(crate) fn idle_period(&self) -> f64 {
         let d = &self.dodo;
-        // 只给静止雪景限速。灯和脚印都不改变 Surface 的唤醒条件。
-        let quiet = !self.holiday.animated()
-            && self.clearing <= 0.
+        // 脚印和帽子随场景绘制，无需额外唤醒。
+        let quiet = self.clearing <= 0.
             && self.bury <= 0.
             && self.particles.items.is_empty()
             && self.fleet.cars.is_empty()
@@ -771,9 +720,7 @@ impl Scene {
         if !quiet {
             return 0.;
         }
-        if self.holiday.target(&self.ledges.ground).is_some()
-            || self.ledges.iter().any(|r| r.peak > 0.02)
-        {
+        if self.ledges.iter().any(|r| r.peak > 0.02) {
             1. / 12.
         } else if d.visible {
             1. / 15.

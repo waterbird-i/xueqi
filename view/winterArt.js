@@ -127,85 +127,25 @@ function foot(g) {
 }
 
 function santa(g) {
-  const ink = '#261d26';
-  path(g, 'M-21 11 Q-19 -8 -6 -19 C5 -28 19 -19 24 -4 Q16 -10 12 -9 L22 10Z', '#cf293e', ink, 2.3);
-  path(g, 'M-16 3 Q-6 -17 4 -17 M12 -9 L8 -12', null, '#ff7569', 2.3);
-  path(g, 'M-22 7 Q-3 1 21 6 Q27 7 25 14 Q24 19 20 18 Q1 14 -21 19 C-27 19 -29 10 -22 7Z', '#fffcf6', ink, 2.3);
-  oval(g, 23, -3, 7.4, 7.4, ink);
-  oval(g, 23, -3, 5.2, 5.2, '#fffaf1');
+  // 帽子画布宽 64，ink_hat 把它放大到角色的 112 格。脸部黑边约 10 格，白边 2 格。
+  const unit = 64 / 112;
+  const ink = '#080909', width = 10 * unit, rim = 2 * unit;
+  const crown = 'M-21 11 Q-19 -8 -6 -19 C5 -28 19 -19 23 -4 Q16 -10 12 -9 L22 10Z';
+  const brim = 'M-22 7 Q-3 1 21 6 Q27 7 25 14 Q24 19 20 18 Q1 14 -21 19 C-27 19 -29 10 -22 7Z';
+  const pom = (radius, color) => oval(g, 20.5, -4, radius, radius, color);
+  for (const d of [crown, brim]) path(g, d, null, '#fff', width + 2 * rim);
+  pom(4 + width + rim, '#fff');
+  path(g, crown, '#cf293e', ink, width);
+  path(g, 'M-14 0 Q-6 -15 3 -16', null, '#ff7569', 2.3);
+  path(g, brim, '#fffcf6', ink, width);
+  pom(4 + width, ink);
+  pom(4, '#fffaf1');
 }
 function footprint(g) {
   path(g, 'M-25 -7 Q-24 -18 -16 -18 L-10 -18 L-10 17 L-17 17 Q-26 16 -25 -7Z M-4 -18 C32 -26 36 18 4 17 L-4 17Z', '#182530', '#f1faff', 3);
 }
-function bulb(g) {
-  const halo = g.createRadialGradient(0, 0, 0, 0, 0, 31);
-  halo.addColorStop(0, '#ffdc88f0'); halo.addColorStop(.36, '#ffae4255'); halo.addColorStop(1, '#ffa52800');
-  oval(g, 0, 0, 31, 31, halo);
-  path(g, 'M-4 -8 L0 -15 L4 -8Z', '#534032');
-  oval(g, 0, 0, 8, 10, '#a65b24');
-  oval(g, 0, 0, 6.5, 8.5, '#ffbf4b');
-  oval(g, -1, -1, 4.7, 6.4, '#fffcdb');
-}
-function present(g) {
-  const ink = '#47242a';
-  path(g, 'M-22 -6 H22 V23 Q22 26 19 26 H-19 Q-22 26 -22 23Z', '#cf2940', ink, 2.6);
-  path(g, 'M-25 -13 H25 V-2 H-25Z', '#fc5350', ink, 2.6);
-  path(g, 'M-5 -13 H5 V25 H-5Z M0 -13 C-29 -12 -18 -38 -5 -22 L0 -14 C10 -39 28 -16 7 -14Z', '#ffcf57', ink, 2.1);
-  path(g, 'M-12 -19 L-6 -17 M10 -20 L6 -17 M-18 5 V17', null, '#fff0b5', 2.4);
-}
-function trim(g) {
-  g.scale(4, 4);
-  const brass = '#5b3927';
-  path(g, 'M4 10 Q15 19 27 10 M43 8 L47 10', null, brass, 1);
-  for (const [x, y, color] of [[6,12,'#ffe17b'],[11,14,'#fffbe3'],[16,15,'#ffc04c'],[21,14,'#fffbe3'],[26,12,'#ffcf61']]) {
-    oval(g,x,y,2.25,2.45,brass); oval(g,x,y,1.65,1.85,color);
-  }
-  oval(g, 48, 17, 1.6, 1.6, brass);
-  path(g, 'M43 16 Q45 14 45 12 Q48 6 51 12 L53 16Z', '#ffce41', brass, 1.1);
-  path(g, 'M46 13 L47 11', null, '#fff5be', 1.3);
-}
-function sleigh(g) {
-  g.scale(3, 3);
-  const ink = '#292033';
-  // 细浅色轮廓使剪影在深色桌面也可辨认。
-  for (const rim of [true, false]) {
-    const color = rim ? '#ffedc1' : ink;
-    const silhouette = d => path(g,d,color,color,rim ? 2.7 : .8);
-    const stroke = d => path(g,d,null,color,rim ? 3.9 : 1.9);
-    silhouette('M5 23 Q13 21 19 30 L52 30 Q57 31 58 24 L64 23 Q62 39 49 39 H20 Q12 36 5 23Z M13 28 Q5 18 15 13 L12 9 L21 11 L21 14 Q34 17 29 29Z');
-    silhouette('M29 30 Q27 21 34 17 Q30 9 40 8 L46 13 L45 15 L49 18 L45 20 Q46 24 42 24 L46 30Z M31 12 L24 11 Q34 0 42 6 L46 11Z');
-    oval(g,24,11,rim?3.3:2.2,rim?3.3:2.2,color);
-    stroke('M43 22 L52 24 Q77 13 98 20 Q116 29 143 14 M19 39 L22 43 M47 39 L44 43 M11 43 H52 Q66 43 68 36');
-    for (const [x,y] of [[77,7],[122,1]]) {
-      g.save(); g.translate(x,y);
-      silhouette('M3 16 L0 11 L8 13 Q14 10 23 12 L30 4 L40 6 Q41 10 34 10 L29 17 Q21 24 9 19Z');
-      stroke('M8 17 L3 23 L-4 24 M13 18 L9 24 L8 29 M23 17 L31 19 L36 23 M26 16 L33 15 L38 12 M31 5 L27 1 M30 4 L24 4 M33 6 L34 1');
-      g.restore();
-    }
-  }
-  oval(g,162,8,1.9,1.9,'#f05248');
-}
-function hug(g) {
-  g.translate(104, 108); g.scale(3.25, 3.25);
-  oval(g,-9,24,8,4,'#171719'); oval(g,9,24,8,4,'#171719');
-  oval(g,-18,-3,5,5,'#14151a'); oval(g,18,-3,5,5,'#14151a');
-  oval(g,0,-4,19,16,'#14151a'); oval(g,0,-4,16.5,13.5,'white');
-  path(g,'M-9 -5 Q-7 -8 -4 -5 M4 -5 Q7 -8 9 -5 M-2 0 Q1 4 6 0',null,'#151519',2.2);
-  g.save(); g.translate(0,-21); g.scale(.55,.55); santa(g); g.restore();
-  g.save(); g.translate(0,14); g.scale(.43,.43); present(g); g.restore();
-  for (const x of [-11,11]) {
-    oval(g,x,12,4,3,'#13151a'); oval(g,x,12,2.5,1.6,'#fff');
-  }
-}
-function bubble(g, text) {
-  g.scale(2,2);
-  path(g,'M20 2 H248 Q264 2 264 18 Q264 33 248 33 H141 L134 39 L127 33 H20 Q4 33 4 18 Q4 2 20 2Z','#fffaf0','#945138',1);
-  g.font='500 13px -apple-system, "PingFang SC", sans-serif';
-  g.textAlign='center'; g.textBaseline='middle'; g.fillStyle='#5c3133';
-  g.fillText(text,134,18);
-}
 
-const art = { snow, grain, ring, branches, buttons, smile, hat, scarf, body, muffler, head, closed: g => head(g, true), wing, foot, santa, footprint, bulb, present };
+const art = { snow, grain, ring, branches, buttons, smile, hat, scarf, body, muffler, head, closed: g => head(g, true), wing, foot, santa, footprint };
 
 // 图鉴用同一组画笔和精灵坐标绘制预览，无需在设置面板再开一个 WebGL 上下文。
 export function drawPart(g, name) {
@@ -213,14 +153,6 @@ export function drawPart(g, name) {
 }
 
 export function winterAtlas(put) {
-  put('wire', 1830, 150, 128, 24, g => path(g, 'M0 7 Q64 18 128 7', null, '#6d4739', 3));
-  put('trim', 1024, 145, 256, 144, trim);
-  put('sleigh', 1300, 145, 504, 144, sleigh);
-  put('hug', 1664, 774, 120, 120, g => { g.scale(120/208,120/208); hug(g); });
-  (window.xqNotes || []).forEach((text, i) => {
-    const col = i % 3, row = Math.floor(i / 3);
-    put('note' + i, col * 550, 768 + row * 86, 536, 80, g => bubble(g, text));
-  });
   put('inkHead', INK_TILE.x, INK_TILE.y, INK_TILE.size, INK_TILE.size, () => {});
   Object.entries(art).forEach(([name, draw], i) => {
     put(name, (i % 9) * 224, 308 + Math.floor(i / 9) * 232, 208, 208, g => {

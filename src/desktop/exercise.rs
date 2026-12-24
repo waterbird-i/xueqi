@@ -16,7 +16,7 @@ impl Desktop {
                 "stats":s.scene.stats(),"publishedStats":s.published_stats});
             let physics = json!({"elapsed":s.scene.time,"intensity":s.scene.intensity,"frost":s.scene.frost.amount.max(s.scene.frost.weather),
                 "ice":s.scene.frost,
-                "prints":s.scene.tracks.prints.len(),"sleigh":s.scene.holiday.sleigh,
+                "prints":s.scene.tracks.prints.len(),
                 "particles":s.scene.particles.items.len(),"ground":s.scene.ledges.ground.actual_mass(),
                 "roofs":s.scene.ledges.list.iter().map(|r|r.peak).collect::<Vec<_>>(),
                 "bury":s.scene.bury,"clear":s.scene.clearing,"active":s.scene.active,"suspended":s.scene.suspended,

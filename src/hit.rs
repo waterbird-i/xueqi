@@ -3,7 +3,6 @@ use crate::geometry::{Monitor, Point, Rect};
 use serde::Serialize;
 
 pub const DODO: u64 = 9_007_199_254_740_991;
-pub const GIFT: u64 = DODO - 1;
 pub const WATCH_MS: u64 = 50;
 pub const TIMEOUT_MS: u64 = 420;
 pub const HOLD_MS: u64 = 30_000;

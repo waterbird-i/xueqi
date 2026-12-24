@@ -2,18 +2,15 @@ mod common;
 use serde_json::json;
 use xueqi_rust::{
     draw::Painter,
-    festive::{Gift, HUG, Local, NOTES, Stage},
+    festive::Local,
     geometry::{Area, Point, Rect, Window},
-    hit::{DragEvent, GIFT, Input, Key, Owner},
     play::{Ball, Stack},
-    random::Random,
-    runtime::{Lifecycle, Store},
+    runtime::{State, Store},
     scene::{Command, Scene},
     settings::{Festive, Quality, Settings},
     snow::GROUND,
 };
 
-const EVE: u32 = 20261224;
 fn scene() -> Scene {
     let mut s = Scene::new(
         Area::full(1000., 600.).with_dock(300., 400., 70.),
@@ -29,19 +26,13 @@ fn scene() -> Scene {
     s.intro = 0.;
     s.ledges.ground.h.fill(25.);
     s.ledges.ground.relax(0., &mut vec![]);
-    s.holiday.sync(
-        Some(EVE),
-        Some(Gift {
-            stage: Stage::Buried,
-            ratio: 0.16,
-        }),
-        false,
-    );
+    s.local_date = Local::parse("2026-12-24T18:30").unwrap();
     s
 }
 fn step(s: &mut Scene, p: Option<Point>) {
     s.step(1. / 60., s.ledges.area, &[], p)
 }
+
 #[test]
 fn local_boundaries_and_legacy_settings() {
     for (time, on) in [
@@ -77,147 +68,65 @@ fn local_boundaries_and_legacy_settings() {
 }
 
 #[test]
-fn eve_waits_for_unlock_and_wake_then_survives_restart() {
-    let root = common::fresh("eve");
+fn old_album_survives_preferences_save_but_is_no_longer_interactive() {
+    let root = common::fresh("old-album");
     let mut store = Store::open(root.clone());
-    let mut life = Lifecycle::default();
-    let eve = Local::parse("2026-12-24T18:00").unwrap();
-    for time in ["2026-12-24T17:59", "2026-12-23T23:59", "2026-12-25T00:00"] {
-        assert!(
-            !store
-                .state
-                .christmas
-                .depart(Local::parse(time).unwrap(), true)
-        );
-    }
-    for (name, on, expected) in [
-        ("lock", true, false),
-        ("sleep", true, false),
-        ("sleep", false, false),
-        ("lock", false, true),
-    ] {
-        let ready = !life.power(name, on);
-        assert_eq!(store.state.christmas.depart(eve, ready), expected);
-    }
-    assert!(!store.state.christmas.depart(eve, true));
+    let album = json!({
+        "gifts":{"20261224":{"stage":"found","ratio":0.16}},
+        "sleighs":[20261224],"collected":[4,7]
+    });
+    store.state = State::from_value(&json!({"christmas":album}), false);
     store.flush_state().unwrap();
     let mut store = Store::open(root);
-    assert!(
-        !store
-            .state
-            .christmas
-            .depart(Local::parse("2026-12-24T23:59").unwrap(), true)
-    );
-    assert!(
-        store
-            .state
-            .christmas
-            .depart(Local::parse("2027-12-24T23:59").unwrap(), true)
-    );
+    assert_eq!(store.state.christmas, album);
+    let state = store.panel_state(0);
+    let runtime = &state["runtime"];
+    for key in ["christmas", "festive", "collected", "notes"] {
+        assert!(runtime.get(key).is_none());
+    }
+    assert!(store.action("replayGift", &json!(4), 0, 0, 1).is_empty());
+    let panel = xueqi_rust::view::panel(false);
+    assert!(!panel.contains("replayGift") && !panel.contains("圣诞限定"));
 }
+
 #[test]
-fn daily_position_stage_and_rewards_survive_reopen() {
-    let root = common::fresh("gift");
-    let mut store = Store::open(root.clone());
+fn slow_roll_only_creates_a_draggable_snowball() {
     let mut s = scene();
-    let mut rng = Random::new(38298);
-    let g = &mut s.ledges.ground;
-    let a = &mut store.state.christmas;
-    assert!(a.bury(EVE, g, &mut rng));
-    let mut gift = a.gifts[&EVE];
-    assert!(!g.span(gift.x(g)).on_dock);
-    assert!(!a.bury(EVE, g, &mut rng));
-    assert!(a.bury(EVE + 1, g, &mut rng));
-    gift.stage = Stage::Found;
-    assert!(a.record(EVE, gift));
-    store.flush_state().unwrap();
-    let mut store = Store::open(root.clone());
-    assert_eq!(store.state.christmas.gifts[&EVE], gift);
-    gift.stage = Stage::Opened;
-    assert!(store.state.christmas.record(EVE, gift));
-    store.flush_state().unwrap();
-    let mut a = Store::open(root).state.christmas;
-    assert!(!a.bury(EVE, g, &mut rng));
-    assert_eq!(a.gifts[&EVE], gift);
-    assert!(a.collected.contains(&4) && a.collected.contains(&HUG));
-    assert!(NOTES.len() >= 7);
-    g.h.fill(0.);
-    g.relax(0., &mut vec![]);
-    assert!(!a.bury(EVE + 2, g, &mut rng));
-}
-#[test]
-fn only_slow_ground_roll_reveals_and_click_releases_target() {
-    for (dx, y, start, reveal) in [
-        (10., 595., 75., false),
-        (3., 530., 75., false),
-        (3., 595., 720., false),
-        (3., 595., 75., true),
-    ] {
-        let mut s = scene();
-        assert!(s.holiday.target(&s.ledges.ground).is_none());
-        for i in 0..45 {
-            step(&mut s, Some(Point::new(start + i as f64 * dx, y)));
-        }
-        for _ in 0..30 {
-            step(&mut s, None);
-        }
-        let gift = s.holiday.gift.unwrap();
-        assert_eq!(gift.stage == Stage::Found, reveal);
-        if !reveal {
-            continue;
-        }
-        let p = gift.center(&s.ledges.ground);
-        step(&mut s, Some(p));
-        assert_eq!(s.target().unwrap().id, GIFT);
-        let key = Key {
-            owner: Owner {
-                screen: 1,
-                epoch: 1,
-            },
-            id: GIFT,
-            token: 1,
-        };
-        for kind in [Input::Down, Input::Up] {
-            assert!(s.drag(DragEvent {
-                key,
-                kind,
-                local: Some(p)
-            }));
-        }
-        assert_eq!(s.holiday.gift.unwrap().stage, Stage::Opened);
-        assert!(s.target().is_none_or(|t| t.id != GIFT));
-        assert!(s.holiday.reward.unwrap().hug);
-        s.holiday.step(5.);
-        assert!(s.holiday.reward.is_none());
+    for i in 0..45 {
+        step(&mut s, Some(Point::new(75. + i as f64 * 3., 595.)));
     }
-}
-#[test]
-fn plow_leaves_gifts_alone_and_displaces_prints() {
-    for stage in [Stage::Buried, Stage::Found] {
-        let mut s = scene();
-        s.holiday.gift.as_mut().unwrap().stage = stage;
-        let gift = s.holiday.gift;
-        s.dodo.visible = true;
-        s.dodo.walking = true;
-        s.dodo.lx = 160.;
-        s.tracks.update(&s.ledges, &s.dodo, &[]);
-        s.dodo.visible = false;
-        assert_eq!(s.tracks.prints.len(), 1);
-        s.command(Command::Plow);
-        assert!(!s.fleet.cars.is_empty());
-        for _ in 0..900 {
-            step(&mut s, None);
-        }
-        assert_eq!(gift, s.holiday.gift);
-        assert!(s.tracks.prints.is_empty());
-        s.holiday.sync(Some(EVE + 1), None, false);
-        assert!(s.holiday.target(&s.ledges.ground).is_none());
+    for _ in 0..30 {
+        step(&mut s, None);
     }
+    assert_eq!(s.play.count(), 1);
+    let ball = s.play.stacks[0].balls[0];
+    step(&mut s, Some(Point::new(ball.x, ball.y)));
+    assert_eq!(s.target().unwrap().id, ball.id);
+    step(&mut s, Some(Point::new(160., 585.)));
+    assert!(s.target().is_none());
 }
+
+#[test]
+fn plow_displaces_prints() {
+    let mut s = scene();
+    s.dodo.visible = true;
+    s.dodo.walking = true;
+    s.dodo.lx = 160.;
+    s.tracks.update(&s.ledges, &s.dodo, &[]);
+    s.dodo.visible = false;
+    assert_eq!(s.tracks.prints.len(), 1);
+    s.command(Command::Plow);
+    assert!(!s.fleet.cars.is_empty());
+    for _ in 0..900 {
+        step(&mut s, None);
+    }
+    assert!(s.tracks.prints.is_empty());
+}
+
 #[test]
 fn tracks_fade_cap_sweep_and_clear_without_a_holiday() {
     let mut s = scene();
-    s.holiday = Default::default();
+    s.local_date = Local::default();
     s.dodo.visible = true;
     s.dodo.walking = true;
     for i in 0..48 {
@@ -242,8 +151,9 @@ fn tracks_fade_cap_sweep_and_clear_without_a_holiday() {
     s.command(Command::Clear);
     assert!(s.tracks.prints.is_empty());
 }
+
 #[test]
-fn lights_track_occlusion_and_do_not_change_idle_schedule() {
+fn snowy_windows_and_dock_have_no_extra_sprites_or_wakeups() {
     for quality in [Quality::High, Quality::Battery] {
         let mut s = scene();
         s.settings.quality = quality;
@@ -262,31 +172,10 @@ fn lights_track_occlusion_and_do_not_change_idle_schedule() {
         let r = s.ledges.roof_mut(1).unwrap();
         r.h.fill(9.);
         r.relax(0., &mut vec![]);
-        let bulbs = |s: &Scene| {
-            Painter::default()
-                .frame(s, 2., 1, 1, false)
-                .actors
-                .sprites
-                .into_iter()
-                .filter(|v| v.name == "bulb")
-                .collect::<Vec<_>>()
-        };
-        let initial = bulbs(&s);
-        assert!(initial.iter().any(|v| v.y < 300.));
-        assert!(initial.iter().any(|v| v.y > 500.));
-        assert!(
-            !initial
-                .iter()
-                .any(|v| v.y < 300. && (200.0..300.).contains(&v.x))
-        );
-        s.holiday.step(2.5);
-        assert_eq!(
-            initial[0].alpha == bulbs(&s)[0].alpha,
-            quality == Quality::Battery
-        );
+        let frame = Painter::default().frame(&s, 2., 1, 1, false);
+        assert!(frame.actors.sprites.is_empty());
         let mut off = s.clone();
-        off.holiday = Default::default();
-        assert!(bulbs(&off).is_empty());
+        off.settings.festive = Festive::Off;
         let mut frames = 0;
         for _ in 0..120 {
             let due = s.frame_due(1. / 120.);
@@ -296,8 +185,9 @@ fn lights_track_occlusion_and_do_not_change_idle_schedule() {
         assert!((10..=15).contains(&frames), "{frames}");
     }
 }
+
 #[test]
-fn frozen_lights_and_footprints_keep_eight_fps_until_input() {
+fn frozen_footprints_keep_eight_fps_until_input() {
     use xueqi_rust::{geometry::Monitor, platform::Display, surface::Surface};
     let mut s = scene();
     s.idle_sec = 720.;
@@ -310,9 +200,7 @@ fn frozen_lights_and_footprints_keep_eight_fps_until_input() {
     s.dodo.walking = false;
     let frame = Painter::default().frame(&s, 2., 1, 1, false);
     assert!(frame.frost.frozen());
-    for name in ["bulb", "footprint"] {
-        assert!(frame.actors.sprites.iter().any(|v| v.name == name));
-    }
+    assert!(frame.actors.sprites.iter().any(|v| v.name == "footprint"));
     let bounds = Rect::new(0., 0., 1000., 600.);
     let monitor = Monitor {
         id: 1,
@@ -341,32 +229,62 @@ fn frozen_lights_and_footprints_keep_eight_fps_until_input() {
 }
 
 #[test]
-fn snowman_collision_mixes_gold_only_during_christmas() {
-    for festive in [true, false] {
-        let mut s = scene();
-        s.play.festive = festive;
-        s.play.stacks.push(Stack {
-            lx: 150.,
-            balls: vec![
-                Ball {
-                    r: 12.,
-                    mass: 100.,
-                    ..Default::default()
-                };
-                3
-            ],
-            ..Default::default()
-        });
-        s.play.collide(
-            &s.ledges.ground,
-            0,
-            Rect::new(120., 470., 80., 130.),
-            1.,
-            &mut s.particles,
-        );
-        assert!(s.play.stacks.is_empty());
-        assert_eq!(s.particles.items.iter().any(|v| v.tex == 10), festive);
+fn snowman_keeps_blue_hat_and_breaks_into_ordinary_snow() {
+    let mut s = scene();
+    s.play.stacks.push(Stack {
+        lx: 150.,
+        balls: vec![
+            Ball {
+                r: 12.,
+                mass: 100.,
+                ..Default::default()
+            };
+            3
+        ],
+        ..Default::default()
+    });
+    let actors = Painter::default().frame(&s, 2., 1, 1, false).actors;
+    assert!(actors.sprites.iter().any(|v| v.name == "hat"));
+    assert!(actors.sprites.iter().all(|v| v.name != "santa"));
+    s.play.collide(
+        &s.ledges.ground,
+        0,
+        Rect::new(120., 470., 80., 130.),
+        1.,
+        &mut s.particles,
+    );
+    assert!(s.play.stacks.is_empty());
+    assert!(!s.particles.items.is_empty());
+    assert!(
+        s.particles
+            .items
+            .iter()
+            .all(|v| v.kind != xueqi_rust::particles::SPARK)
+    );
+}
+
+#[test]
+fn christmas_eve_only_adds_one_hat_during_plowing() {
+    let mut s = scene();
+    s.settings.dodo = true;
+    s.dodo.visible = true;
+    s.dodo.lx = 210.;
+    s.command(Command::Plow);
+    for _ in 0..90 {
+        step(&mut s, None);
     }
+    assert!(!s.fleet.cars.is_empty());
+    let render = |s: &Scene| Painter::default().frame(s, 2., 1, 1, false).actors;
+    let mut actors = render(&s);
+    let total = actors.sprites.len();
+    actors.sprites.retain(|v| v.name != "santa");
+    assert_eq!(actors.sprites.len() + 1, total);
+    let ordinary = serde_json::to_value(actors).unwrap();
+    s.settings.festive = Festive::Off;
+    assert_eq!(serde_json::to_value(render(&s)).unwrap(), ordinary);
+    s.settings.festive = Festive::Auto;
+    s.local_date = Local::parse("2026-12-27T00:00").unwrap();
+    assert_eq!(serde_json::to_value(render(&s)).unwrap(), ordinary);
 }
 
 #[test]
@@ -415,13 +333,15 @@ fn prints_need_contact_and_walk_along_a_snowy_perch() {
     s.tracks.update(&s.ledges, &s.dodo, &[]);
     assert_eq!(s.tracks.prints.len(), count);
 }
+
 #[test]
-fn both_characters_keep_original_hit_bounds_and_hat_follows_drag() {
+fn only_black_and_white_dodo_wears_hat_during_drag() {
     use xueqi_rust::companion::{
         Character,
         clips::{Action, Clip},
     };
     let mut s = scene();
+    s.settings.dodo = true;
     s.dodo.visible = true;
     s.dodo.lx = 200.;
     let mut painter = Painter::default();
@@ -453,12 +373,11 @@ fn both_characters_keep_original_hit_bounds_and_hat_follows_drag() {
             .actors
             .sprites
             .iter()
-            .any(|v| v.name == "santa")
+            .all(|v| v.name != "santa")
     );
+    s.dodo.character = Character::Dodo;
     let mut settings = s.settings.clone();
     settings.festive = Festive::Off;
-    settings.dodo = true;
-    settings.dodo_character = Character::Bird;
     s.apply(&settings);
     assert!(
         painter

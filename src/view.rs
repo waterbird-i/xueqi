@@ -81,9 +81,7 @@ html, body, canvas {{ margin:0; padding:0; width:100%; height:100%; overflow:hid
         common(&mut out);
         let textures = serde_json::json!({"appear":frame!("appear"),"idle":frame!("idle"),
             "drag":frame!("drag"),"fall":frame!("fall"),"exit":frame!("exit")});
-        out.push_str("window.xqNotes=");
-        out.push_str(&serde_json::to_string(&crate::festive::NOTES).unwrap());
-        out.push_str(";window.xqTextures=");
+        out.push_str("window.xqTextures=");
         out.push_str(&textures.to_string());
         out.push_str(";\n");
         script!(&mut out, "gl.js", "renderer.js", "overlay.js");

@@ -15,9 +15,6 @@ static NSString *readSource(NSString *path) {
 @implementation Atlas
 - (void)webView:(WKWebView *)page didFinishNavigation:(WKNavigation *)nav {
     NSMutableString *js = [NSMutableString stringWithString:@"(() => {"];
-    NSString *notes = [readSource(@"src/festive.rs") componentsSeparatedByString:@"pub const NOTES:"].lastObject;
-    notes = [[[notes componentsSeparatedByString:@"= ["] objectAtIndex:1] componentsSeparatedByString:@"];"].firstObject;
-    [js appendFormat:@"window.xqNotes = [%@];",notes];
     for (NSString *name in @[@"dodoArt", @"winterArt", @"atlas"]) {
         NSString *src = readSource([NSString stringWithFormat:@"view/%@.js",name]);
         [js appendString:@"(() => {\n"];

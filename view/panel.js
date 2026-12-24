@@ -124,21 +124,6 @@ function render() {
   $('#throw').disabled = !settings.dodo;
   settings.dodoCharacter = settings.dodoCharacter === 'bird' ? 'bird' : 'dodo';
   book.render(settings.dodoCharacter, settings.dodo);
-  $('#christmas').hidden = !runtime.festive || settings.festive === 'off';
-  const memories = $('#memories');
-  memories.replaceChildren();
-  const collected = runtime.collected || [];
-  $('#gift-count').textContent = '已收藏 ' + collected.length + ' / 8';
-  if (!collected.length) memories.textContent = '在地面积雪上慢慢横划，找找今天的礼物。';
-  for (const id of collected) {
-    if (id > runtime.notes.length) continue;
-    const item = document.createElement('button');
-    const label = document.createElement('span');
-    label.textContent = runtime.notes[id] ?? '限定动作 · 抱紧小礼物';
-    item.append(label, '重播');
-    item.addEventListener('click', () => api.action('replayGift', id));
-    memories.append(item);
-  }
   $('#play-tip').textContent = settings.cursorInteraction
     ? '慢划积雪滚雪球，快划扫雪。拖动三颗雪球叠成雪人。'
     : '在「设置」里打开「用鼠标拨雪」，就能滚雪球、堆雪人。';

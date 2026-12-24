@@ -101,7 +101,6 @@ impl Actors {
         let hx = pose.hand_x;
         let hy = pose.hand_y - bounce * (1. - reaching);
         self.shadow(x, y, 65., 9., 0., 0.46);
-        let festive = self.festive;
         let mut part = |name, u: f64, v: f64, size: f64, angle: f64| {
             self.square(
                 name,
@@ -136,16 +135,6 @@ impl Actors {
             62.,
             lean * 0.81 - 0.06,
         );
-        if festive {
-            let angle = lean * 0.81 - 0.06;
-            part(
-                "santa",
-                bx + 4. + 8. * bend - 3. * wind - 4. * angle.cos() + 26. * angle.sin(),
-                by - 19. + 8. * bend - 4. * angle.sin() - 26. * angle.cos(),
-                46.,
-                angle - 0.09,
-            );
-        }
         part("muffler", bx, by + 5. + bend * 3., 59., lean * 0.5);
         if d.held > 0. {
             self.sphere(x + dir * hx, y + hy, d.ball_radius(), -wind, 0.);
@@ -237,6 +226,24 @@ impl Actors {
             self.sphere(s.x, s.y, s.r, s.angle, 0.);
         }
     }
+    fn footprints(&mut self, s: &Scene) {
+        let l = &s.ledges;
+        for p in &s.tracks.prints {
+            if let Some(r) = l.roof(p.roof) {
+                self.paint(
+                    "footprint",
+                    Point::new(r.x + p.x, r.crust(p.x) + 1.7 + p.side * 0.6),
+                    10.,
+                    5.,
+                    p.side * 0.18,
+                    r.depth,
+                    0.65 * p.alpha,
+                    WHITE,
+                    false,
+                );
+            }
+        }
+    }
     pub fn winter(&mut self, l: &Ledges, play: &Play, d: &Companion, t: f64) {
         let front = d.reaction.as_ref().and_then(|a| match &a.kind {
             ReactionKind::Ball(v) if !v.hit => Some(v.stack),
@@ -295,7 +302,7 @@ impl Actors {
                     1.,
                 );
                 self.square(
-                    if self.festive { "santa" } else { "hat" },
+                    "hat",
                     Point::new(head.x - head.r * 0.11, head.y - head.r * 1.06),
                     head.r * 2.25 * pop,
                     z,
@@ -373,19 +380,6 @@ impl Actors {
             WHITE,
             false,
         );
-        if self.festive {
-            self.paint(
-                "trim",
-                at(32., 18.),
-                64. * s * dir,
-                36. * s,
-                c.tilt,
-                z,
-                1.,
-                WHITE,
-                false,
-            );
-        }
         for x in [13.5, 45.] {
             self.square(
                 "wheel",
@@ -628,7 +622,7 @@ impl Painter {
         }
         self.strip.clear();
     }
-    fn particles(&mut self, p: &Particles, g: &Roof, festive: bool) {
+    fn particles(&mut self, p: &Particles, g: &Roof) {
         use particles::*;
         for v in &p.items {
             let mut size = v.size as f64;
@@ -666,7 +660,7 @@ impl Painter {
                     a = (1. - k) * (1. - k);
                     size *= 1. - k * 0.5;
                     angle += k;
-                    if v.tex == 10 && festive { 10 } else { 8 }
+                    8
                 }
                 _ => continue,
             };
@@ -731,20 +725,21 @@ impl Painter {
         for r in l.list.iter().rev().chain([g]) {
             self.pile(r, a.w, &mut ranges);
         }
-        let festive = s.holiday.date.is_some() && s.active && s.settings.enabled && !s.suspended;
-        self.particles(&s.particles, g, festive);
+        self.particles(&s.particles, g);
         let mut actors = Actors {
-            festive,
+            festive: s.active
+                && s.settings.enabled
+                && !s.suspended
+                && s.local_date.festive(s.settings.festive),
             ..Default::default()
         };
-        actors.snow_details(s);
+        actors.footprints(s);
         actors.winter(l, &s.play, &s.dodo, s.time);
         for c in &s.fleet.cars {
             if let Some(r) = l.roof(c.roof) {
                 actors.plow(r, c);
             }
         }
-        actors.celebration(s);
         Frame {
             seq,
             epoch,

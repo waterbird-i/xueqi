@@ -129,7 +129,7 @@ fn batches(frame: &Frame<'_>, points: &[u8]) -> [Vec<Sprite>; 4] {
     let map = regions();
     let tex = [
         "flake", "crystal0", "crystal1", "crystal2", "bokeh", "clump0", "clump1", "puff",
-        "sparkle", "flake", "sparkle",
+        "sparkle", "flake",
     ]
     .map(|n| &map[n]);
     let mut b: [Vec<Sprite>; 4] = Default::default();
@@ -140,7 +140,6 @@ fn batches(frame: &Frame<'_>, points: &[u8]) -> [Vec<Sprite>; 4] {
         let id = id as usize;
         let (batch, rgb) = match id {
             9 => (0, [1.; 3]),
-            10 => (2, [1., 0.68, 0.12]),
             8 => (3, [0.85, 0.94, 1.]),
             7 => (2, [0.86, 0.88, 0.92]),
             _ => (2, [1.; 3]),

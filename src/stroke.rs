@@ -84,7 +84,6 @@ pub struct Run {
 }
 #[derive(Debug, Clone)]
 pub struct Stroke {
-    pub rolled: Vec<f64>,
     pub swept: Vec<(u64, f64)>,
     pub cursor: Option<Cursor>,
     trail: Vec<Sample>,
@@ -103,7 +102,6 @@ pub struct Stroke {
 impl Default for Stroke {
     fn default() -> Self {
         Self {
-            rolled: vec![],
             swept: vec![],
             cursor: None,
             trail: Vec::with_capacity(MAX_SAMPLES),
@@ -161,7 +159,6 @@ impl Stroke {
         p: &mut Particles,
     ) -> Option<Cursor> {
         self.history.advance(dt);
-        self.rolled.clear();
         self.swept.clear();
         let Some(pos) = pos.filter(|v| dt > 0. && dt <= 0.25 && Play::inside(l, v.x, v.y)) else {
             self.end_stroke();
@@ -417,14 +414,6 @@ impl Stroke {
             }
             if !run.sent && run.distance >= START {
                 run.stack = play.roll(l, roof, lx, dir, run.stack, y);
-                if roof == crate::snow::GROUND
-                    && run
-                        .stack
-                        .and_then(|id| play.stack(id))
-                        .is_some_and(|s| (s.lx - lx).abs() < CELL)
-                {
-                    self.rolled.push(lx);
-                }
             }
         }
         if fast {

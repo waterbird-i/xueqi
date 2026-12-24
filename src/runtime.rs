@@ -13,8 +13,9 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct State {
-    #[serde(skip_serializing_if = "crate::festive::Album::empty")]
-    pub christmas: crate::festive::Album,
+    // 原样保留旧版收藏，避免保存其他偏好时覆盖历史记录。
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub christmas: Value,
     pub snoozed_until: u64,
     pub next_plow_at: u64,
     pub first_run: bool,
@@ -23,7 +24,7 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            christmas: Default::default(),
+            christmas: Value::Null,
             snoozed_until: 0,
             next_plow_at: 0,
             first_run: true,
@@ -34,7 +35,7 @@ impl Default for State {
 impl State {
     pub fn from_value(v: &Value, external_copy: bool) -> Self {
         Self {
-            christmas: serde_json::from_value(v["christmas"].clone()).unwrap_or_default(),
+            christmas: v["christmas"].clone(),
             snoozed_until: v["snoozedUntil"].as_u64().unwrap_or(0),
             next_plow_at: v["nextPlowAt"].as_u64().unwrap_or(0),
             first_run: v["firstRun"].as_bool().unwrap_or(true),
@@ -93,7 +94,6 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 #[derive(Debug, Clone)]
 pub struct Store {
-    pub festive_date: Option<u32>,
     pub root: PathBuf,
     pub settings: Settings,
     pub state: State,
@@ -112,7 +112,6 @@ impl Store {
         );
         Self {
             root,
-            festive_date: None,
             settings,
             state,
             due: None,
@@ -163,9 +162,6 @@ impl Store {
         serde_json::json!({
             "settings": self.settings,
             "runtime": {
-                "festive": self.festive_date.is_some(),
-                "collected": self.state.christmas.collected,
-                "notes": crate::festive::NOTES,
                 "active": self.active(now),
                 "enabled": self.settings.enabled,
                 "snoozedUntil": self.state.snoozed_until,
@@ -182,7 +178,7 @@ impl Store {
             return effects;
         }
         match key {
-            "festive" | "cursorInteraction" | "quality" | "dodo" | "dodoCharacter" => {
+            "cursorInteraction" | "quality" | "dodo" | "dodoCharacter" => {
                 effects.push(Effect::Reset)
             }
             "plowIntervalMin" => {

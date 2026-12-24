@@ -55,8 +55,6 @@ pub struct Desktop {
     next_protection: u64,
     frost_preview: bool,
     next_tick: u64,
-    next_holiday: u64,
-    gift_rng: crate::random::Random,
     next_instance: u64,
     quit: bool,
     suppress: Option<(Point, u64)>,
@@ -69,11 +67,6 @@ impl Desktop {
         let mut store = options.load()?;
         let lab = Lab::start(&options, &mut store)?;
         let updater = Updater::new(&store.root, options.lab.as_deref());
-        let gift_seed = lab
-            .as_ref()
-            .map(|l| l.plan.seed)
-            .filter(|n| *n != 0)
-            .unwrap_or_else(wall_ms);
         let isolated = options.lab.map(Sandbox::new);
         let frost_preview = isolated.is_some()
             && lab.is_none()
@@ -112,8 +105,6 @@ impl Desktop {
             next_protection: 0,
             frost_preview,
             next_tick: 0,
-            next_holiday: 0,
-            gift_rng: crate::random::Random::new(gift_seed),
             next_instance: 0,
             quit: false,
             suppress: None,
@@ -187,9 +178,6 @@ impl Desktop {
             .get_mut(&evt.key.owner.screen)
             .filter(|s| s.owner == evt.key.owner)
             .is_some_and(|s| s.scene.drag(evt));
-        if accepted && evt.key.id == crate::hit::GIFT && evt.kind == Input::Up {
-            self.record_gift(evt.key.owner.screen);
-        }
         if self.lab.is_some() {
             self.report(
                 "drag",
@@ -329,6 +317,7 @@ impl Desktop {
                 json!({"display":display,"area":area,"real":!self.fixed()}),
             );
         }
+        self.sync_calendar();
         if self.panel.shown && self.screens_ready && reflow {
             let bounds = self.panel_bounds();
             if self.native.bounds(0) != Some(bounds) {
@@ -468,7 +457,6 @@ impl Desktop {
         self.report("notice", json!(text));
     }
     fn broadcast(&mut self, c: Command) {
-        self.next_holiday = 0;
         if matches!(
             c,
             Command::Clear | Command::Snooze | Command::Wake | Command::Resume | Command::Farewell
@@ -558,14 +546,9 @@ impl Desktop {
     fn setting(&mut self, key: &str, value: &Value) {
         let effects = self.store.setting(key, value, wall_ms());
         self.effects(effects);
-        self.next_holiday = 0;
         self.report("setting", json!({"key":key,"value":value}));
     }
     fn action(&mut self, name: &str, arg: &Value) {
-        if name == "replayGift" {
-            self.replay(arg);
-            return;
-        }
         let screen = nearest(&self.displays, self.pointer()).map_or(0, |m| m.id);
         let tomorrow = if arg == "tomorrow" {
             self.native.tomorrow()

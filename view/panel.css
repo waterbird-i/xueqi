@@ -349,10 +349,3 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.18); box-sha
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition-duration: 0.01s !important; }
 }
-
-#christmas { margin: 8px 0; padding: 10px 12px; border-radius: 13px; background: #612d35a6; box-shadow: inset 0 0 0 1px #ffdca338; }
-#christmas .book-heading { margin: 0 0 4px; color: #ffe0a3; }
-#gift-count, #memories { font-size: 11.5px; color: #f1c9bd; }
-#memories button { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 6px 0; color: #ffda8b; }
-#memories span { color: #fff4ed; font-size: 12px; }
-#memories button:hover span { text-decoration: underline; }

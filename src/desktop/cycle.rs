@@ -130,14 +130,11 @@ impl Desktop {
             self.next_tick = ms + 1000;
             let actions = self.store.tick(wall);
             self.effects(actions);
+            self.sync_calendar();
             self.stats();
             if self.updater.tick(ms, self.store.settings.auto_update) {
                 self.send_update();
             }
-        }
-        if ms >= self.next_holiday {
-            self.next_holiday = ms + 1000 - wall % 1000;
-            self.holidays();
         }
         if ms >= self.next_instance {
             self.next_instance = ms + 200;
@@ -241,9 +238,6 @@ impl Desktop {
                 }
                 if !text.is_empty() {
                     self.native.send(s.web, &text);
-                }
-                if m.primary && s.scene.holiday.gift.is_some() {
-                    self.record_gift(id);
                 }
             }
         }

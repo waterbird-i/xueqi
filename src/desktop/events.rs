@@ -314,7 +314,6 @@ impl Desktop {
                     s.running = s.visible && (s.scene.active || s.scene.visible());
                     let id = s.owner.screen;
                     self.check_canvas(id)?;
-                    self.next_holiday = 0;
                     self.report(
                         "windowReady",
                         json!({"web":web,"content":v,"actual":self.native.bounds(web)}),
@@ -553,7 +552,6 @@ impl Desktop {
                 }
             }
             Event::Power(reason, on) => {
-                self.next_holiday = 0;
                 self.invalidate();
                 let suspended = self.life.power(&reason, on);
                 if suspended {
