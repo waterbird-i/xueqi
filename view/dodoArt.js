@@ -252,7 +252,7 @@ export function inkTilePainter() {
   };
 }
 
-// 纹理格仅保存原作像素。帧号、动作选择和帧时长完全由 Rust 决定。
+// 纹理格仅保存原作像素。动作、帧号和帧时长由动画控制器决定。
 const textures = new Map();
 const cutouts = new Map();
 export async function loadTextures(data) {

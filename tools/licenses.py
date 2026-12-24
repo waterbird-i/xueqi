@@ -22,7 +22,7 @@ for package in json.loads(build)["packages"]:
     label = f'{name} {package["version"]} ({package["license"]})'
     sections.setdefault(body, []).append(label)
 
-out = ["雪栖 Rust · Cargo.lock 第三方声明", "以下含构建工具和各目标平台的依赖。多选许可采用 MIT 分支，如有附加条款一并保留。"]
+out = ["雪栖 · Cargo.lock 第三方声明", "以下含构建工具和各目标平台的依赖。多选许可采用 MIT 分支，如有附加条款一并保留。"]
 for body, labels in sections.items():
     out.append("\n".join(labels) + "\n\n" + body)
 text = "\n\n".join(out)

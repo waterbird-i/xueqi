@@ -1,4 +1,4 @@
-// 页面只与创建它的本地窗口通信。面板和桌面分别由 Rust 验证消息类型及来源。
+// 页面只与创建它的本地窗口通信。宿主分别校验面板和桌面消息的类型与来源。
 export function post(message) {
   const timed = message.kind === 'ack' || message.kind === 'painted';
   const start = timed ? performance.now() : 0;

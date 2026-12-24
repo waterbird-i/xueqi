@@ -3,7 +3,7 @@ use super::{Display, Event, PanelSource, ScreenNotice, ScreenSource, post};
 use crate::{
     geometry::{Area, Monitor, Point, Rect, Taskbar, Window},
     hit::HitWindow,
-    settings::APP_ID,
+    settings::{APP_ID, APP_NAME},
 };
 use std::{
     cell::Cell,
@@ -286,8 +286,8 @@ impl Native {
             if !isolated {
                 unsafe {
                     MessageBoxW(null_mut(),
-                        wide("无法初始化 Microsoft Edge WebView2。请确认系统已安装该运行时，且雪栖 Rust 配置目录可用。").as_ptr(),
-                        wide("雪栖 Rust").as_ptr(), MB_ICONERROR | MB_OK);
+                        wide("无法初始化 Microsoft Edge WebView2。请确认系统已安装该运行时，且应用配置目录可用。").as_ptr(),
+                        wide(APP_NAME).as_ptr(), MB_ICONERROR | MB_OK);
                 }
             }
         })?);

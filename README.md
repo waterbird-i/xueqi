@@ -68,15 +68,13 @@
 
 ## 下载和安装
 
-以下为已发布的安装包。上文的圣诞帽样式和开关名称以当前源码为准。
-
-[雪栖 v0.3.3](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.3) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/SHA256SUMS)
+[雪栖 v0.3.4](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.4) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/SHA256SUMS)
 
 | 设备 | 下载 |
 | --- | --- |
-| macOS · Apple 芯片 | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-x64.zip) |
-| Windows x64 | [安装版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-Windows-x64-Setup.exe) · [便携版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-Windows-x64-Portable.exe) |
+| macOS · Apple 芯片 | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-x64.zip) |
+| Windows x64 | [安装版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-Windows-x64-Setup.exe) · [便携版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-Windows-x64-Portable.exe) |
 
 - **macOS 13 或以上** — 打开 DMG，将其中的应用拖到「应用程序」，双击打开。也可解压 ZIP 后打开其中的应用。
 - **Windows x64** — 安装版仅为当前用户安装。便携版可直接运行。需要 WebView2 Runtime 和可用的 WebGL 2。
@@ -98,12 +96,12 @@ macOS 版仅有临时签名，未经 Apple 公证。本地 Gatekeeper 评估未�
 
 ## 从源码构建
 
-在 macOS 上准备 Rust 1.94 或更高版本、Xcode 命令行工具和 Python 3.11 或更高版本。打包前准备好所需 Rust 目标，先获取锁定依赖，之后打包使用离线模式。
+在 macOS 上准备 Rust 1.94 或更高版本、Xcode 命令行工具和 Python 3.11 或更高版本。按下方说明准备目标平台，提前下载锁定的依赖，打包时可离线操作。
 
 ```sh
 cargo fetch --locked
 cargo test --locked --lib --tests
-cargo run --locked --bin xueqi-rust
+cargo run --locked
 ```
 
 - `sh tools/mac-package.sh candidate` 需要 `aarch64-apple-darwin` 和 `x86_64-apple-darwin`。

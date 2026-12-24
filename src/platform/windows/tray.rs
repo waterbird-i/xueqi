@@ -200,7 +200,7 @@ impl Icon {
             hIcon: self.0,
             ..Default::default()
         };
-        let text = wide("雪栖 Rust");
+        let text = wide(APP_NAME);
         d.szTip[..text.len()].copy_from_slice(&text);
         d
     }

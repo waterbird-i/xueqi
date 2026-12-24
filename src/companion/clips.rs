@@ -1,4 +1,4 @@
-//! 原作 GIF 的 GCE 延迟由 Rust 从内嵌素材逐帧读取。画笔仅按索引取像素，不再运行第二个动画时钟。
+//! 从内嵌 GIF 的图形控制扩展（GCE）逐帧读取延迟。画笔只按索引取像素，避免重复计时。
 use serde::Serialize;
 use std::sync::OnceLock;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

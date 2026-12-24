@@ -151,7 +151,7 @@ static id<CAMetalDrawable> acquireDrawable(CAMetalLayer *layer, BOOL probe, BOOL
     _metal.frame = self.bounds;
     _metal.pixelFormat = MTLPixelFormatBGRA8Unorm;
     _metal.maximumDrawableCount = 2;
-    // Rust 已按屏幕刷新率限速。避免在主线程等待下一次垂直同步时又错过输入和下一帧。
+    // 调度器已按屏幕刷新率限速。避免在主线程等待下一次垂直同步时又错过输入和下一帧。
     _metal.displaySyncEnabled = NO;
     _metal.opaque = NO;
     _metal.framebufferOnly = YES;
@@ -182,7 +182,7 @@ static id<CAMetalDrawable> acquireDrawable(CAMetalLayer *layer, BOOL probe, BOOL
 
 - (void)submit:(const XQDraw *)f {
     double start = CACurrentMediaTime();
-    // Rust 的临时切片只借到本次调用返回。先放对齐要求最高的 ranges，
+    // 调用方提供的临时切片仅在本次调用期间有效。先放对齐要求最高的 ranges，
     // 原作帧和整张动作表来自 include_bytes!，可直接引用静态数据。
     XQDraw copy = *f;
     XQSlice *parts[] = {&copy.ranges,&copy.occlusion,&copy.piles,
@@ -222,7 +222,7 @@ static id<CAMetalDrawable> acquireDrawable(CAMetalLayer *layer, BOOL probe, BOOL
     BOOL trace = xq_trace_wait();
     CAMetalLayer *layer = _metal;
     __weak XQMetalView *weakView = self;
-    // 每屏至多一帧在途。工作队列只等待该屏的缓冲，不读窗口、共享图集或 Rust 状态。
+    // 每屏至多一帧在途。工作队列只等待该屏的缓冲，不读窗口、共享图集或场景状态。
     // 回主线程后先核对窗口身份，重建前排队的任务不能向新窗口提交或触发回退。
     dispatch_block_t acquire = ^{
         @autoreleasepool {

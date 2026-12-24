@@ -2,14 +2,14 @@ Unicode true
 RequestExecutionLevel user
 SetCompressor /SOLID zlib
 ManifestDPIAware true
-BrandingText "雪栖 Rust · 0.3.3"
-Name "雪栖 Rust"
+BrandingText "雪栖 · 0.3.4"
+Name "雪栖"
 Icon "${ROOT}/assets/XueqiRust.ico"
 OutFile "${OUTPUT}"
-VIProductVersion "0.3.3.0"
-VIAddVersionKey "ProductName" "雪栖 Rust"
-VIAddVersionKey "FileVersion" "0.3.3"
-VIAddVersionKey "FileDescription" "雪栖 Rust · 透明桌面雪景"
+VIProductVersion "0.3.4.0"
+VIAddVersionKey "ProductName" "雪栖"
+VIAddVersionKey "FileVersion" "0.3.4"
+VIAddVersionKey "FileDescription" "雪栖 · 透明桌面雪景"
 VIAddVersionKey "LegalCopyright" "Frostline © Yorben Vander Sleyen"
 !include "x64.nsh"
 !include "LogicLib.nsh"
@@ -36,7 +36,7 @@ VIAddVersionKey "LegalCopyright" "Frostline © Yorben Vander Sleyen"
     IfErrors preserve
     IntCmp $0 0 done preserve preserve
     preserve:
-    MessageBox MB_ICONSTOP "无法核实当前用户的安装或回收未完成。请先退出雪栖 Rust，检查原安装文件和开始菜单快捷方式后重试。配置和图标备份会保留。" /SD IDOK
+    MessageBox MB_ICONSTOP "无法核实当前用户的安装或回收未完成。请先退出雪栖，检查原安装文件和开始菜单快捷方式后重试。配置和图标备份会保留。" /SD IDOK
     SetErrorLevel 1
     Abort
     done:
@@ -56,8 +56,8 @@ VIAddVersionKey "LegalCopyright" "Frostline © Yorben Vander Sleyen"
       Abort
     ${EndIf}
   FunctionEnd
-  Section "雪栖 Rust"
-    ; 解包只用当前 NSIS 私有目录。目标路径、独占创建、身份验证和回滚统一交给 Rust。
+  Section "雪栖"
+    ; 解包只用当前 NSIS 私有目录。目标路径、独占创建、身份验证和回滚统一交给安装管理器。
     InitPluginsDir
     SetOverwrite off
     ClearErrors
@@ -89,7 +89,7 @@ VIAddVersionKey "LegalCopyright" "Frostline © Yorben Vander Sleyen"
       IfErrors extraction_failed
       IntCmp $0 0 finished
       IntCmp $0 2 launch_failed
-      MessageBox MB_ICONSTOP "无法核实本版安装目录、文件、开始菜单快捷方式或注册信息。请退出雪栖 Rust 后检查原件。未知文件和其他版本不会被覆盖。" /SD IDOK
+      MessageBox MB_ICONSTOP "无法核实本版安装目录、文件、开始菜单快捷方式或注册信息。请退出雪栖后检查原件。未知文件和其他版本不会被覆盖。" /SD IDOK
       SetErrorLevel 1
       Abort
     !endif
@@ -98,7 +98,7 @@ VIAddVersionKey "LegalCopyright" "Frostline © Yorben Vander Sleyen"
     SetErrorLevel 1
     Abort
     launch_failed:
-    MessageBox MB_ICONSTOP "启动失败，请核对雪栖 Rust 文件和 Microsoft Edge WebView2 运行时。" /SD IDOK
+    MessageBox MB_ICONSTOP "启动失败，请核对雪栖的应用文件和 Microsoft Edge WebView2 运行时。" /SD IDOK
     SetErrorLevel 2
     finished:
   SectionEnd

@@ -1,4 +1,4 @@
-//! 200×200 设计坐标，右为正，鞋底 y=0。Rust 生成完整骨架和挂球点，画笔只消费姿势。
+//! 200×200 设计坐标，右为正，鞋底 y=0。动作模块计算骨架和挂球点，画笔按姿势绘制。
 use super::jump::Route;
 use crate::{geometry::Point, random::Random, snow::Roof};
 use serde::Serialize;

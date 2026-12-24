@@ -1,7 +1,7 @@
 //! 仅供 NSIS 以当前用户权限调用。只认 Known Folder 派生的两个固定位置和编译期内嵌的包摘要。
 //! 任何失败都不会执行注册表中的命令，不访问桌面、历史应用、配置或图标备份。
 use super::install::{
-    self, ALL, EXE, FILES, Host, LINK, Proof, Source, Stamp, State, denied, require,
+    self, EXE, FILES, Host, LEGACY_LINK, LINK, Proof, Source, Stamp, State, denied, require,
 };
 use sha2::{Digest, Sha256};
 use std::{
@@ -244,7 +244,7 @@ fn check_link(path: &Path, exe: &Path) -> io::Result<()> {
 
 struct Files {
     root: PathBuf,
-    shortcut: PathBuf,
+    menu: PathBuf,
     source: PathBuf,
     pins: Source,
     _guards: Vec<File>,
@@ -293,14 +293,13 @@ impl Files {
         let base = known(&FOLDERID_LocalAppData)?.join("Programs");
         let menu = known(&FOLDERID_Programs)?;
         let root = base.join("XueqiRust");
-        let shortcut = menu.join(LINK);
         let registered = registration::read(&root)?;
         guards.extend(guard_folder(&base, !removing && registered.is_none())?);
         guards.extend(guard_folder(&menu, !removing && registered.is_none())?);
         let root_pin = missing(open(&root, true, true))?;
         Ok(Self {
             root,
-            shortcut,
+            menu,
             source,
             pins: Source {
                 pinned: hashes,
@@ -311,12 +310,11 @@ impl Files {
         })
     }
     fn path(&self, name: &str) -> io::Result<PathBuf> {
-        require(ALL.contains(&name))?;
-        Ok(if name == LINK {
-            self.shortcut.clone()
-        } else {
-            self.root.join(name)
-        })
+        match name {
+            LINK | LEGACY_LINK => Ok(self.menu.join(name)),
+            _ if FILES.contains(&name) => Ok(self.root.join(name)),
+            _ => Err(denied()),
+        }
     }
     fn pin_root(&self, expected: &Stamp) -> io::Result<File> {
         let f = open(&self.root, true, true)?;
@@ -426,12 +424,21 @@ impl Host for Files {
             require(identity(&root, true, true)? == layout)?;
             out.root = Some(layout);
         }
-        if let Some(mut f) = missing(open(&self.shortcut, false, true))? {
+        // 换名时同时检查新位置是否被占用，旧位置只有在清单明确登记时才读取。
+        let legacy = out
+            .registered
+            .as_ref()
+            .is_some_and(|p| p.link() == LEGACY_LINK);
+        for name in [LINK].into_iter().chain(legacy.then_some(LEGACY_LINK)) {
+            let path = self.path(name)?;
+            let Some(mut f) = missing(open(&path, false, true))? else {
+                continue;
+            };
             let (stamp, _) = read(&mut f)?;
-            if out.registered.as_ref().and_then(|p| p.members.get(LINK)) == Some(&stamp) {
-                check_link(&self.shortcut, &self.root.join(EXE))?;
+            if out.registered.as_ref().and_then(|p| p.members.get(name)) == Some(&stamp) {
+                check_link(&path, &self.root.join(EXE))?;
             }
-            out.members.insert(LINK.to_owned(), stamp);
+            out.members.insert(name.to_owned(), stamp);
         }
         Ok(out)
     }

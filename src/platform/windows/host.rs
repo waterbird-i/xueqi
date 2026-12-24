@@ -112,7 +112,7 @@ pub(super) fn create(role: isize, id: u64, r: Rect) -> io::Result<HWND> {
         CreateWindowExW(
             flags,
             wide(CLASS).as_ptr(),
-            wide("雪栖 Rust").as_ptr(),
+            wide(APP_NAME).as_ptr(),
             WS_POPUP,
             r.x as i32,
             r.y as i32,

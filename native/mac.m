@@ -1,4 +1,4 @@
-// Rust 持有窗口编号、输入授权和所有应用状态。此文件只桥接必须在主线程调用的系统对象。
+// 控制器管理窗口编号、输入授权和应用状态。这里仅桥接必须在主线程调用的系统对象。
 #import <AppKit/AppKit.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
 #import <time.h>
@@ -58,7 +58,7 @@ static void forgetPanelFocus(void);
 static void reservePanelFocus(void);
 static void deliverPanelFocus(void);
 static void workspaceActivated(void);
-// 只计数本应用已派发、尚未被 Rust 消费的菜单打开命令。失焦作废意图时不丢失排队标记。
+// 只计数菜单已派发、控制器尚未处理的打开命令。失焦作废意图时不丢失排队标记。
 static NSUInteger queuedPanelOpens;
 
 static NSRect cocoa(XRect r) {
@@ -190,7 +190,7 @@ static void mouse(uint32_t kind, NSEvent *event) {
         lastPulse = CACurrentMediaTime();
         if (!scripted) [NSCursor.closedHandCursor set];
     } else if (kind == Up) {
-        // 顺序很重要：在 mouseUp: 返回之前完成原生穿透，再把本次核验凭据交给 Rust。
+        // 在 mouseUp: 返回前先恢复鼠标穿透，再将核验凭据交给控制器。
         BOOL valid = tracking && xq_health(token, hitRect) == 1;
         xq_disarm(false);
         if (valid && lastDisarmConfirmed && trustedGeometry()) upProof = token;
@@ -345,7 +345,7 @@ void xq_refresh_drop(void) {
         [page.superview registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
 }
 
-// 隔离脚本只替代拖放源。命中测试、父链、注册类型、实际目的端和 Rust 授权均复用生产路径。
+// 隔离脚本只替代拖放源。命中测试、父链、注册类型、实际目的端和目录授权均复用生产路径。
 // 不读写通用剪贴板，不向系统发送鼠标或 Finder 事件。
 @interface XQFixtureDrag : NSObject
 @property NSPoint draggingLocation;
@@ -389,7 +389,7 @@ int xq_probe_drop(const uint8_t *data, size_t len, XPoint point) {
 }
 
 // 同步跟踪菜单时，sendEvent 仍占着外层泵。只有这段时间额外安排一次到期唤醒。
-// 计时器不持有 Rust 对象，退出泵时即使稍后再派发，也不能调用已经归还的上下文。
+// 计时器不持有回调上下文。退出事件循环后，即使计时器再次触发也不能使用旧指针。
 typedef double (*XQTick)(const void *);
 static XQTick menuTick;
 static const void *tickContext;
@@ -539,7 +539,7 @@ void xq_menu(bool enabled, bool snoozed) {
         return;
     }
     pendingMenu = NO;
-    contextMenu = [[NSMenu alloc] initWithTitle:@"雪栖 Rust"];
+    contextMenu = [[NSMenu alloc] initWithTitle:@"雪栖"];
     menuAction(contextMenu, @"打开雪栖…", @"show", @"");
     [contextMenu addItem:NSMenuItem.separatorItem];
     menuAction(contextMenu, @"来场暴风雪", @"bury", @"");
@@ -606,7 +606,7 @@ int xq_binding(int origin, const char *command) {
     return checked ? 2 : 1;
 }
 // 屏幕参数提示不等于用户换屏。只有硬件刷新监听可用、全量屏幕几何不变、局部窗仍有效，
-// 才让 Rust 复核当前画布。空间、硬件、未知原因必须先撤原生授权，包括切出后再切回同一几何。
+// 才交给控制器复核当前画布。空间、硬件、未知原因必须先撤原生授权，包括切出后再切回同一几何。
 static void screenNotice(const char *reason, BOOL injected, NSArray *prior) {
     BOOL layout = strcmp(reason, "layout") == 0;
     if (scanningScreens) {
@@ -638,7 +638,7 @@ static void hardwareChanged(CGDirectDisplayID display, CGDisplayChangeSummaryFla
     (void)display;
     (void)flags;
     (void)ctx;
-    // 不在 CG 回调所在线程直接执行 AppKit、Rust 窗口操作或重新枚举显示器。
+    // 窗口操作和显示器枚举都须转回主线程，不能在 CG 回调线程执行。
     uint64_t generation = atomic_fetch_add(&hardwareGeneration, 1) + 1;
     dispatch_async(dispatch_get_main_queue(), ^{
         if (watchingHardware && generation > deliveredGeneration) {
@@ -702,8 +702,8 @@ bool xq_start(bool isolated, bool synthetic, const uint8_t *icon, size_t length)
     sessionLocked = sessionAway = pendingScanNotice = NO;
     deliveredGeneration = publishedGeneration = atomic_load(&hardwareGeneration);
     NSMenu *bar = [NSMenu new];
-    NSMenuItem *root = [bar addItemWithTitle:@"雪栖 Rust" action:nil keyEquivalent:@""];
-    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"雪栖 Rust"];
+    NSMenuItem *root = [bar addItemWithTitle:@"雪栖" action:nil keyEquivalent:@""];
+    NSMenu *appMenu = [[NSMenu alloc] initWithTitle:@"雪栖"];
     menuAction(appMenu, @"打开雪栖…", @"show", @"");
     menuAction(appMenu, @"隐藏面板", @"hide", @"h");
     [appMenu addItem:NSMenuItem.separatorItem];
@@ -716,7 +716,7 @@ bool xq_start(bool isolated, bool synthetic, const uint8_t *icon, size_t length)
     picture.template = YES;
     picture.size = NSMakeSize(18, 18);
     tray.button.image = picture;
-    tray.button.toolTip = lab ? @"雪栖 Rust · 隔离验证" : @"雪栖 Rust";
+    tray.button.toolTip = lab ? @"雪栖 · 隔离验证" : @"雪栖";
     tray.button.target = bridge;
     tray.button.action = @selector(status:);
     [tray.button sendActionOn:NSEventMaskLeftMouseUp|NSEventMaskRightMouseUp];
@@ -776,7 +776,7 @@ void xq_passive(void) {
     passive = YES;
     tray.button.enabled = NO;
 }
-// 仅供固定桌面的被动隔离试验。请求只排队，绝不从正在执行的 Rust 回合直接进入跟踪。
+// 仅供固定桌面的被动隔离试验。跟踪请求先入队，等当前一轮事件处理结束后再执行。
 bool xq_track_probe(void) {
     if (!lab || !scripted || !passive || inMenu || probing || probeRequested) return false;
     probeRequested = YES;
@@ -801,7 +801,7 @@ static void probeTrackingMode(void) {
             CACurrentMediaTime() - start, trackingTicks, otherTicks);
     }
 }
-// 异步回执已进入 Rust 队列。只唤醒正在等事件的泵，不直接重入 Rust，也不插队到输入之前。
+// 回执已入队。只唤醒等待中的事件循环，避免重入控制器或抢在输入事件之前处理回执。
 static BOOL waitingEvent;
 static NSEvent *metalWake;
 void xq_metal_wake(void) {
@@ -812,7 +812,7 @@ void xq_metal_wake(void) {
     [NSApp postEvent:metalWake atStart:NO];
 }
 void xq_pump(double interval, const void *context, XQTick tick) {
-    // 已离开 Rust 的可变借用，也尚未安装可重入的跟踪回调。
+    // 此时控制器已释放可变借用，尚未安装可重入的跟踪回调。
     if (!inMenu) deliverPanelFocus();
     tickContext = context;
     menuTick = tick;
@@ -1028,7 +1028,7 @@ static BOOL focusTargetValid(NSPanel *win, XQView *page) {
 }
 static void deliverPanelFocus(void) {
     if (!focusAfter) return;
-    // 冷启动仅短暂等待 Rust 确认面板已挂载，期间任何新的输入都会使请求失效。
+    // 冷启动时最多等一秒确认面板已挂载，期间任何新输入都会使请求失效。
     if (!focusApproved && CACurrentMediaTime() - focusRequested < 1.) return;
     NSPanel *win = focusPanel;
     XQView *page = focusPage;

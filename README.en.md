@@ -68,15 +68,13 @@ The panel opens on first launch. Press Esc to hide it and leave the snow falling
 
 ## Download and install
 
-The packages below are for the published release. The hat design and setting shown above reflect the current source.
-
-[雪栖 v0.3.3](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.3) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/SHA256SUMS)
+[雪栖 v0.3.4](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.4) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/SHA256SUMS)
 
 | Device | Download |
 | --- | --- |
-| macOS · Apple silicon | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-x64.zip) |
-| Windows x64 | [Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-Windows-x64-Setup.exe) · [Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-Windows-x64-Portable.exe) |
+| macOS · Apple silicon | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-x64.zip) |
+| Windows x64 | [Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-Windows-x64-Setup.exe) · [Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-Windows-x64-Portable.exe) |
 
 - **macOS 13 or later** — Choose `macOS-arm64` on Apple silicon or `macOS-x64` on Intel. Open the DMG, drag the app to Applications and double-click the app. You can also open the app extracted from the ZIP.
 - **Windows x64** — Choose `Setup` for a per-user installation or `Portable` to run without installing. WebView2 Runtime and WebGL 2 are required. The portable app can still save preferences.
@@ -98,12 +96,12 @@ Starting with v0.3.1, Xueqi checks this repository's latest release about a minu
 
 ## Build on macOS
 
-Use Rust 1.94 or later, Xcode Command Line Tools and Python 3.11 or later. Prepare the required Rust targets and fetch the locked dependencies before packaging offline.
+Use Rust 1.94 or later, Xcode Command Line Tools and Python 3.11 or later. Set up the targets listed below and fetch the locked dependencies before packaging offline.
 
 ```sh
 cargo fetch --locked
 cargo test --locked --lib --tests
-cargo run --locked --bin xueqi-rust
+cargo run --locked
 ```
 
 - `sh tools/mac-package.sh candidate` requires `aarch64-apple-darwin` and `x86_64-apple-darwin`.

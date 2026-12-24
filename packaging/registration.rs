@@ -6,6 +6,7 @@ use user_key::{Key, Value};
 const KEY: &str = "io.github.waterbird-i.xueqi.rust";
 const UNINSTALL: &str = "Uninstall";
 const PROOF: &str = "XueqiRustProof";
+const LEGACY_VERSIONS: [&str; 4] = ["0.3.0", "0.3.1", "0.3.2", "0.3.3"];
 const NAMES: [&str; 8] = [
     "DisplayName",
     "DisplayVersion",
@@ -26,9 +27,15 @@ fn fields(root: &Path, proof: &Proof) -> io::Result<[Value; 8]> {
     let uninstall = root.join(install::REMOVE);
     let cmd = format!("\"{}\"", uninstall.to_str().ok_or_else(denied)?);
     let one = Value(REG_DWORD, 1u32.to_le_bytes().to_vec());
+    let link = proof.link();
+    let version = match (link, proof.legacy_version) {
+        (install::LEGACY_LINK, Some(v)) if LEGACY_VERSIONS.contains(&v) => v,
+        (install::LINK, None) => env!("CARGO_PKG_VERSION"),
+        _ => return Err(denied()),
+    };
     Ok([
-        sz("雪栖 Rust"),
-        sz(env!("CARGO_PKG_VERSION")),
+        sz(link.trim_end_matches(".lnk")),
+        sz(version),
         sz(root.join(EXE)),
         sz(root),
         sz(cmd),
@@ -79,7 +86,11 @@ impl Key {
         self.count(NAMES.len())?;
         let Value(t, data) = self.read(PROOF)?.ok_or_else(denied)?;
         require(t == REG_BINARY)?;
-        let proof: Proof = serde_json::from_slice(&data)?;
+        let mut proof: Proof = serde_json::from_slice(&data)?;
+        if proof.link() == install::LEGACY_LINK {
+            let version = self.read("DisplayVersion")?.ok_or_else(denied)?;
+            proof.legacy_version = LEGACY_VERSIONS.into_iter().find(|v| sz(v) == version);
+        }
         for (name, value) in NAMES.into_iter().zip(fields(root, &proof)?) {
             require(self.read(name)? == Some(value))?;
         }
@@ -144,15 +155,27 @@ pub(super) fn publish(
             let k = existing(true)?.ok_or_else(denied)?;
             require(k.verify(root)? == *before)?;
             if let Some(after) = desired {
-                let next = Value(REG_BINARY, serde_json::to_vec(after)?);
-                k.write(PROOF, &next)?;
-                if k.verify(root).ok().as_ref() != Some(after) {
-                    if k.read(PROOF)? == Some(next) {
-                        k.write(PROOF, &Value(REG_BINARY, serde_json::to_vec(before)?))?;
+                let old = fields(root, before)?;
+                let next = fields(root, after)?;
+                let mut written = Vec::new();
+                let result = (|| {
+                    for (i, name) in NAMES.iter().enumerate() {
+                        if old[i] != next[i] {
+                            require(k.read(name)?.as_ref() == Some(&old[i]))?;
+                            k.write(name, &next[i])?;
+                            written.push(i);
+                        }
                     }
-                    return Err(denied());
+                    require(k.verify(root)? == *after)
+                })();
+                if result.is_err() {
+                    for i in written.into_iter().rev() {
+                        if k.read(NAMES[i])?.as_ref() == Some(&next[i]) {
+                            k.write(NAMES[i], &old[i])?;
+                        }
+                    }
                 }
-                Ok(())
+                result
             } else {
                 k.remove_ours(&fields(root, before)?)
             }

@@ -15,6 +15,6 @@ fn main() {
 }
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("此工具仅供雪栖 Rust Windows 当前用户安装向导调用。");
+    eprintln!("此工具仅供雪栖的 Windows 当前用户安装向导调用。");
     std::process::exit(2);
 }

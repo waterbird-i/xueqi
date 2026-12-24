@@ -4,6 +4,7 @@ use xueqi_rust::{
     desktop::Desktop,
     platform::scope,
     profile::{Instance, Options},
+    settings::APP_NAME,
 };
 
 fn run() -> io::Result<()> {
@@ -29,7 +30,7 @@ fn run() -> io::Result<()> {
 }
 fn main() {
     if let Err(e) = run() {
-        eprintln!("雪栖 Rust 启动或运行失败 {e}");
+        eprintln!("{APP_NAME}启动或运行失败，{e}");
         std::process::exit(1)
     }
 }

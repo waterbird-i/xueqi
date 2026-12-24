@@ -93,7 +93,8 @@ impl Host for Mock {
     fn create_member(&mut self, name: &'static str, root: &Stamp) -> io::Result<Stamp> {
         self.gate()?;
         require(self.state.root.as_ref() == Some(root) && !self.state.members.contains_key(name))?;
-        let i = ALL.iter().position(|n| *n == name).unwrap();
+        let slot = if name == LEGACY_LINK { LINK } else { name };
+        let i = ALL.iter().position(|n| *n == slot).unwrap();
         let mut s = stamp(i as u8 + 1, false);
         s.id = [(30 + self.step) as u8; 16];
         self.created.push(name.into());
@@ -479,6 +480,55 @@ fn newer() -> Source {
         ..source()
     }
 }
+fn legacy_install() -> Mock {
+    let mut d = installed();
+    let link = d.state.members.remove(LINK).unwrap();
+    d.state.members.insert(LEGACY_LINK.into(), link);
+    d.state.registered.as_mut().unwrap().members = d.state.members.clone();
+    d.state.registered.as_mut().unwrap().legacy_version = Some("0.3.3");
+    d
+}
+
+#[test]
+fn upgrade_renames_only_a_verified_shortcut_and_restores_it_on_failure() {
+    assert_eq!(LINK, "雪栖.lnk");
+    for missing in [false, true] {
+        let mut d = legacy_install();
+        if missing {
+            d.state.members.remove(LEGACY_LINK);
+        }
+        assert_eq!(plan(&source(), &d.state, false).unwrap(), Plan::Upgrade);
+        upgrade(&mut d, &newer()).unwrap();
+        assert_eq!(d.recycled.iter().any(|n| n == LEGACY_LINK), !missing);
+        assert!(!d.state.members.contains_key(LEGACY_LINK));
+        assert!(d.state.members.contains_key(LINK));
+        assert_eq!(plan(&newer(), &d.state, false).unwrap(), Plan::Reuse);
+    }
+    for fail in 1..=9 {
+        let mut d = legacy_install();
+        d.fail = Some(fail);
+        assert!(upgrade(&mut d, &newer()).is_err());
+        assert!(d.state.members.contains_key(LEGACY_LINK));
+        assert!(!d.state.members.contains_key(LINK));
+        assert_eq!(
+            d.state.registered.as_ref().unwrap().members,
+            d.state.members
+        );
+    }
+}
+
+#[test]
+fn upgrade_rejects_an_occupied_new_name_or_a_replaced_old_shortcut() {
+    for name in [LINK, LEGACY_LINK] {
+        let mut d = legacy_install();
+        d.state.members.insert(name.into(), stamp(200, false));
+        let before = d.state.clone();
+        assert!(upgrade(&mut d, &newer()).is_err());
+        assert_eq!(d.state, before);
+        assert!(d.recycled.is_empty() && d.created.is_empty());
+    }
+}
+
 #[test]
 fn upgrade_replaces_every_owned_member_and_keeps_login_and_other_products() {
     let mut d = installed();

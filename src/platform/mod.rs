@@ -1,4 +1,4 @@
-//! 平台桥只上报本地窗口事件及系统几何。所有窗口都由 Rust 主线程串行调度。
+//! 平台桥只上报本地窗口事件及系统几何。所有窗口都由主线程串行调度。
 use crate::geometry::{Monitor, Point, Rect};
 use crate::hit::Input;
 use serde::{Deserialize, Serialize};

@@ -1,4 +1,4 @@
-//! 仅在主线程借用 Rust 显示列表。原生编码器返回前复制全部顶点，回执仍经事件队列验收。
+//! 仅在主线程借用显示列表。原生编码器返回前复制全部顶点，回执仍经事件队列验收。
 use super::{Event, post};
 use crate::{
     companion::{events::Ink, motion::Pose},

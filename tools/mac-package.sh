@@ -18,26 +18,29 @@ for arch in arm64 x64; do
   cargo build --locked --offline --release --target "$target" --bin xueqi-rust
   stage="$out/macOS-$arch"
   mkdir "$stage"
-  app="$stage/雪栖 Rust.app"
+  app="$stage/雪栖.app"
+  binary="$app/Contents/MacOS/xueqi"
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   cp packaging/Info.plist "$app/Contents/"
-  cp "${CARGO_TARGET_DIR:-target}/$target/release/xueqi-rust" "$app/Contents/MacOS/"
-  strip -S -x "$app/Contents/MacOS/xueqi-rust"
-  cp assets/XueqiRust.icns NOTICE.md LICENSE packaging/ThirdParty.txt "$app/Contents/Resources/"
+  cp "${CARGO_TARGET_DIR:-target}/$target/release/xueqi-rust" "$binary"
+  strip -S -x "$binary"
+  cp assets/XueqiRust.icns "$app/Contents/Resources/Xueqi.icns"
+  cp NOTICE.md LICENSE packaging/ThirdParty.txt "$app/Contents/Resources/"
   plutil -lint "$app/Contents/Info.plist"
   codesign --force --sign - --timestamp=none "$app"
   codesign --verify --strict --verbose=2 "$app"
-  lipo "$app/Contents/MacOS/xueqi-rust" -archs
-  otool -L "$app/Contents/MacOS/xueqi-rust"
+  lipo "$binary" -archs
+  otool -L "$binary"
   # 仅在镜像输入目录放 Applications 链接，不在输出目录留下指向系统的可写入口。
   image=$(mktemp -d "$XQ_TMP/image.XXXXXXXX")
-  ditto "$app" "$image/雪栖 Rust.app"
+  ditto "$app" "$image/${app##*/}"
   ln -s /Applications "$image/Applications"
-  dmg="$out/雪栖-Rust-macOS-$arch-v0.3.3.dmg"
-  hdiutil create -quiet -volname "雪栖 Rust" -fs HFS+ -format UDZO -srcfolder "$image" "$dmg"
+  dmg="$out/Xueqi-0.3.4-macOS-$arch.dmg"
+  hdiutil create -quiet -volname "雪栖" -fs HFS+ -format UDZO -srcfolder "$image" "$dmg"
   hdiutil verify -quiet "$dmg"
   zip="${dmg%.dmg}.zip"
-  ditto -c -k --keepParent --norsrc "$app" "$zip"
+  # zipfile 会为中文路径写入 UTF-8 标记，避免解压工具误用本地编码。
+  python3 -m zipfile -c "$zip" "$app"
   unzip -tq "$zip"
-  shasum -a 256 "$app/Contents/MacOS/xueqi-rust" "$dmg" "$zip"
+  shasum -a 256 "$binary" "$dmg" "$zip"
 done

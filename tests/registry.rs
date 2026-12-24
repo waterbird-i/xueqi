@@ -275,6 +275,7 @@ const PROGRAM: &str = r"C:\用户\测试 路径\XueqiRust.exe";
 fn token() -> Proof {
     Proof {
         schema: 1,
+        legacy_version: None,
         manager: "a".repeat(64),
         root: Stamp {
             volume: 2,
@@ -404,6 +405,57 @@ fn proof_publishes_updates_and_retires_only_matching_values() {
     assert!(registration::remove_login(root).unwrap());
     assert!(!registration::remove_login(root).unwrap());
     assert_eq!(state(|s| (s.values.len(), s.active)), (0, 0));
+}
+
+#[test]
+fn display_name_and_receipt_change_together_on_upgrade() {
+    let root = Path::new("owned");
+    let mut old = token();
+    let mut next = token();
+    old.members
+        .insert(install::LEGACY_LINK.into(), old.root.clone());
+    next.members.insert(install::LINK.into(), next.root.clone());
+    for version in ["0.3.0", "0.3.1", "0.3.2", "0.3.3"] {
+        old.legacy_version = Some(version);
+        for fail in [1, 2, 3, 0] {
+            reset();
+            registration::publish(root, None, Some(&old)).unwrap();
+            assert_eq!(registration::read(root).unwrap().unwrap(), old);
+            assert_eq!(
+                state(|s| s.values[&(APP, "DisplayVersion".into())].clone()),
+                (REG_SZ, bytes(version))
+            );
+            let before = state(|s| {
+                s.writes = 0;
+                s.fail = fail;
+                s.values.clone()
+            });
+            let result = registration::publish(root, Some(&old), Some(&next));
+            if fail != 0 {
+                assert!(result.is_err());
+                assert_eq!(state(|s| s.values.clone()), before);
+                assert_eq!(registration::read(root).unwrap().unwrap(), old);
+            } else {
+                result.unwrap();
+                assert_eq!(registration::read(root).unwrap().unwrap(), next);
+                assert_eq!(
+                    state(|s| s.values[&(APP, "DisplayName".into())].clone()),
+                    (REG_SZ, bytes("雪栖"))
+                );
+                assert_eq!(
+                    state(|s| s.values[&(APP, "DisplayVersion".into())].clone()),
+                    (REG_SZ, bytes(env!("CARGO_PKG_VERSION")))
+                );
+                registration::publish(root, Some(&next), Some(&old)).unwrap();
+                assert_eq!(state(|s| s.values.clone()), before);
+            }
+        }
+    }
+    state(|s| {
+        s.values
+            .insert((APP, "DisplayVersion".into()), (REG_SZ, bytes("9.9.9")));
+    });
+    assert!(registration::read(root).is_err());
 }
 
 #[test]

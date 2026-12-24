@@ -1,4 +1,4 @@
-//! 默认模式和菜单模式共用同一个控制器。AppKit 可以嵌套派发，Rust 每次只允许一轮工作。
+//! 默认模式和菜单模式共用同一个控制器。AppKit 可以嵌套派发事件，控制器按轮次串行处理。
 use super::{Native, scope};
 use std::{
     cell::{Cell, OnceCell, RefCell},

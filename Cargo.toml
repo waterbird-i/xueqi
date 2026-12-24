@@ -1,9 +1,9 @@
 [package]
 name = "xueqi-rust"
-version = "0.3.3"
+version = "0.3.4"
 edition = "2024"
 rust-version = "1.94"
-description = "雪栖 Rust · 透明桌面雪景和互动伙伴"
+description = "雪栖 · 透明桌面雪景和互动伙伴"
 license = "MIT"
 
 [dependencies]

@@ -68,15 +68,13 @@ macOS と Windows のデスクトップに雪が降ります。ウインドウ�
 
 ## ダウンロードとインストール
 
-以下は公開済みのパッケージです。上記のサンタ帽のデザインと設定名は現在のソースに基づきます。
-
-[雪栖 v0.3.3](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.3) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/SHA256SUMS)
+[雪栖 v0.3.4](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.4) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/SHA256SUMS)
 
 | 環境 | ダウンロード |
 | --- | --- |
-| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-macOS-x64.zip) |
-| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.3/Xueqi-0.3.3-Windows-x64-Portable.exe) |
+| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-x64.zip) |
+| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-Windows-x64-Portable.exe) |
 
 - **macOS 13 以降** — Apple シリコンは `macOS-arm64`、Intel は `macOS-x64` を選びます。DMG を開き、中のアプリを「アプリケーション」にドラッグしてダブルクリックします。ZIP を展開して中のアプリを開くこともできます。
 - **Windows x64** — ユーザーごとにインストールする場合は `Setup`、インストールせずに起動する場合は `Portable` を選びます。WebView2 Runtime と WebGL 2 が必要です。ポータブル版でも設定が保存されることがあります。
@@ -98,12 +96,12 @@ v0.3.1 以降、雪栖は起動から約 1 分後にこのリポジトリの最�
 
 ## macOS でのビルド
 
-Rust 1.94 以降、Xcode Command Line Tools、Python 3.11 以降を用意してください。必要な Rust ターゲットを用意し、固定バージョンの依存関係を取得した後、オフラインでパッケージを作成します。
+Rust 1.94 以降、Xcode Command Line Tools、Python 3.11 以降を用意してください。以下のビルドターゲットを追加し、固定バージョンの依存関係を取得しておくと、オフラインでパッケージを作成できます。
 
 ```sh
 cargo fetch --locked
 cargo test --locked --lib --tests
-cargo run --locked --bin xueqi-rust
+cargo run --locked
 ```
 
 - `sh tools/mac-package.sh candidate` には `aarch64-apple-darwin` と `x86_64-apple-darwin` が必要です。

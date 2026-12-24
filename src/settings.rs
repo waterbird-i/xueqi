@@ -21,7 +21,7 @@ impl Festive {
 }
 
 pub const APP_ID: &str = "io.github.waterbird-i.xueqi.rust";
-pub const APP_NAME: &str = "雪栖 Rust";
+pub const APP_NAME: &str = "雪栖";
 pub const PLOW_INTERVALS: [u64; 7] = [15, 30, 45, 60, 90, 120, 180];
 pub const IDLE_THRESHOLDS: [u64; 4] = [1, 2, 5, 10];
 

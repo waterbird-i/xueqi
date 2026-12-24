@@ -3,8 +3,8 @@
 set -eu
 here=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
 out=$(CDPATH= cd "${1:-$here}" && pwd -P)
-app="$out/macOS-arm64/雪栖 Rust.app"
-test -x "$app/Contents/MacOS/xueqi-rust" || { echo '请指定包含 macOS-arm64 的试包目录。' >&2; exit 2; }
+app="$out/macOS-arm64/雪栖.app"
+test -x "$app/Contents/MacOS/xueqi" || { echo '请指定包含 macOS-arm64 的试包目录。' >&2; exit 2; }
 root=$(mktemp -d "$out/preview.XXXXXXXX")
 mkdir "$root/home" "$root/tmp" "$root/profile" "$root/work" "$root/captures"
 cd "$root/work"

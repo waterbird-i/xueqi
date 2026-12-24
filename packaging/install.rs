@@ -5,7 +5,8 @@ use std::{collections::BTreeMap, io};
 use windows_sys::Win32::Storage::FileSystem::*;
 pub const EXE: &str = "XueqiRust.exe";
 pub const REMOVE: &str = "Uninstall.exe";
-pub const LINK: &str = "雪栖 Rust.lnk";
+pub const LINK: &str = "雪栖.lnk";
+pub const LEGACY_LINK: &str = "雪栖 Rust.lnk";
 pub const FILES: [&str; 7] = [
     EXE,
     "WebView2Loader.dll",
@@ -15,9 +16,12 @@ pub const FILES: [&str; 7] = [
     "ThirdParty.txt",
     REMOVE,
 ];
-pub const ALL: [&str; 8] = [
-    FILES[0], FILES[1], FILES[2], FILES[3], FILES[4], FILES[5], FILES[6], LINK,
-];
+pub const ALL: [&str; 8] = members(LINK);
+const fn members(link: &'static str) -> [&'static str; 8] {
+    [
+        FILES[0], FILES[1], FILES[2], FILES[3], FILES[4], FILES[5], FILES[6], link,
+    ]
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -54,9 +58,22 @@ pub fn local(attrs: u32, links: u32, dir: bool) -> bool {
 #[serde(deny_unknown_fields)]
 pub struct Proof {
     pub schema: u32,
+    // 旧安装只在注册表中保存版本号，回滚时要原样写回，不能改动序列化清单。
+    #[serde(skip)]
+    pub legacy_version: Option<&'static str>,
     pub manager: String,
     pub root: Stamp,
     pub members: BTreeMap<String, Stamp>,
+}
+impl Proof {
+    // 旧快捷方式只按已有清单识别，不能凭磁盘上碰巧同名的文件接管安装。
+    pub fn link(&self) -> &'static str {
+        if self.members.contains_key(LEGACY_LINK) {
+            LEGACY_LINK
+        } else {
+            LINK
+        }
+    }
 }
 #[derive(Clone, PartialEq, Eq, Default, Debug)]
 pub struct State {
@@ -103,8 +120,10 @@ pub fn plan(source: &Source, live: &State, retiring: bool) -> io::Result<Plan> {
         return Ok(Plan::First);
     };
     // 另一版本留下的完整安装只能整体换装，不能借修复或卸载接管。
-    let upgrade = previous.manager != source.manager
-        || ALL.iter().any(|n| {
+    let names = members(previous.link());
+    let upgrade = previous.link() != LINK
+        || previous.manager != source.manager
+        || FILES.iter().any(|n| {
             source
                 .pinned
                 .get(*n)
@@ -117,10 +136,10 @@ pub fn plan(source: &Source, live: &State, retiring: bool) -> io::Result<Plan> {
             && previous.root.valid(true)
             && live.root.as_ref() == Some(&previous.root)
             && previous.members.len() == ALL.len()
-            && live.members.keys().all(|n| ALL.contains(&n.as_str())),
+            && live.members.keys().all(|n| names.contains(&n.as_str())),
     )?;
     let mut missing = vec![];
-    for name in ALL {
+    for name in names {
         let old = previous.members.get(name).ok_or_else(denied)?;
         require(old.valid(false))?;
         if let Some(current) = live.members.get(name) {
@@ -147,7 +166,7 @@ pub trait Host {
     fn observe(&self) -> io::Result<State>;
     fn create_root(&mut self) -> io::Result<Stamp>;
     fn create_member(&mut self, name: &'static str, root: &Stamp) -> io::Result<Stamp>;
-    /// 只允许空注册位置的首次发布，或在精确匹配旧清单时单值替换。失败时应恢复旧值。
+    /// 只允许空注册位置的首次发布，或在精确匹配旧清单时更新登记。失败时应恢复旧值。
     fn publish(&mut self, before: Option<&Proof>, after: Option<&Proof>) -> io::Result<()>;
     fn recycle_member(&mut self, name: &'static str, root: &Stamp, stamp: &Stamp)
     -> io::Result<()>;
@@ -187,6 +206,7 @@ pub fn install(host: &mut impl Host, source: &Source) -> io::Result<Plan> {
         require(host.observe()? == expected)?;
         let proof = Proof {
             schema: 1,
+            legacy_version: None,
             manager: source.manager.clone(),
             root: root.clone(),
             members: expected.members.clone(),
@@ -296,15 +316,19 @@ pub fn upgrade(host: &mut impl Retirement, source: &Source) -> io::Result<()> {
     require(plan(source, &old, false)? == Plan::Upgrade)?;
     let root = old.root.clone().ok_or_else(denied)?;
     let proof = old.registered.clone().ok_or_else(denied)?;
+    let previous = members(proof.link());
     let mut originals = BTreeMap::new();
-    for name in ALL.into_iter().filter(|n| old.members.contains_key(*n)) {
+    for name in previous
+        .into_iter()
+        .filter(|n| old.members.contains_key(*n))
+    {
         originals.insert(name, host.preserve(name, &old.members[name])?);
     }
     require(host.observe()? == old)?;
     let mut pending = old.clone();
     let mut created = vec![];
     let result = (|| {
-        for name in ALL
+        for name in previous
             .into_iter()
             .rev()
             .filter(|n| old.members.contains_key(*n))
@@ -329,6 +353,7 @@ pub fn upgrade(host: &mut impl Retirement, source: &Source) -> io::Result<()> {
         require(host.observe()? == pending)?;
         let next = Proof {
             schema: 1,
+            legacy_version: None,
             manager: source.manager.clone(),
             root: root.clone(),
             members: pending.members.clone(),

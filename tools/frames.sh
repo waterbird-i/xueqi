@@ -1,5 +1,5 @@
 #!/bin/sh
-# 只把仓内授权使用的动画素材解码为静态纹理格。播放顺序与时钟由 Rust 读取 GIF GCE。
+# 只把仓内授权使用的动画素材解码为静态纹理格。播放时按 GIF 中的逐帧延迟计时。
 set -eu
 mkdir -p assets/frames
 for name in idle appear drag fall exit; do

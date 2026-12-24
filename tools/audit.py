@@ -13,7 +13,7 @@ ID = 'io.github.waterbird-i.xueqi.rust'
 LOADER = '86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5'
 FROZEN = {line.split('  ', 1)[1]: line.split('  ', 1)[0]
           for line in (ROOT / 'tools/frozen.sha256').read_text().splitlines()}
-# Rust 版开发者提供的原图，独立于上游冻结清单。
+# 本项目开发者提供的原图，独立于上游冻结清单。
 LOCAL_ASSETS = {
     'assets/wechat-tip.png': 'a04ffde58cb3689a3463a854fc32e588df11b6d7e599a2c03f8189b9b69d3ca4',
 }
@@ -23,14 +23,14 @@ ART = {
     'winterArt.js': ('src/overlay/engine/winterArt.js', '渡渡鸟、雪球和雪人绘图'),
     'dodoArt.js': ('src/overlay/engine/dodoArt.js', '黑白 dodo 画笔、透明范围和纹理裁剪'),
     'gl.js': ('src/overlay/engine/gl.js', 'GLSL 着色和混合'),
-    'renderer.js': ('src/overlay/engine/renderer.js', '上传 Rust 顶点和姿态、裁剪合成'),
+    'renderer.js': ('src/overlay/engine/renderer.js', '上传顶点和姿态、裁剪合成'),
     'transform.js': ('src/overlay/engine/dodoMotion.js', '仅 local、shoe 两个纯坐标变换'),
     'labels.mjs': ('src/panel/labels.mjs', '中文标签和时间格式'),
     'panel.js': ('src/panel/panel.js', '面板事件绑定、排版和绘图，调用本地消息桥'),
     'panel.html': ('src/panel/index.html', '四页面板骨架和 SVG'),
     'panel.css': ('src/panel/panel.css', '面板样式'),
     'folderArt.js': ('src/panel/folderArt.js', '文件夹图标像素生成'),
-    'book.js': ('src/panel/compendium.js', '图鉴列表和 Rust 预览帧展示'),
+    'book.js': ('src/panel/compendium.js', '图鉴列表和预览帧展示'),
     'overlay.js': (None, '透明画布初始化、绘制和回执'),
     'bridge.js': (None, '本地消息收发和计时'),
     'lab.js': (None, '限隔离模式的 DOM 断言与点击'),
@@ -46,7 +46,7 @@ BAD_JS = re.compile(
     r"""SharedWorker|Worker|WebAssembly|Math\.random|ipcRenderer|child_process|process\.env)\b|"""
     r"""\b(?:advanceSnow|advanceDodo|settleSnow|routeJump|onCommand|step|simulate|chooseWalk)\s*\(|"""
     r"""\bclass\s+(?:Particles|Roofs|Ledges|Play|Stroke|Plow|Dodo|DodoEvents|DodoReactions)\b""")
-MAC_FILES = {'Info.plist', 'MacOS/xueqi-rust', 'Resources/XueqiRust.icns', 'Resources/ThirdParty.txt',
+MAC_FILES = {'Info.plist', 'MacOS/xueqi', 'Resources/Xueqi.icns', 'Resources/ThirdParty.txt',
              'Resources/NOTICE.md', 'Resources/LICENSE', '_CodeSignature/CodeResources'}
 WIN_FILES = {'XueqiRust.exe', 'WebView2Loader.dll', 'LICENSE', 'NOTICE.md', 'WebView2-LICENSE.txt',
              'ThirdParty.txt'}
@@ -143,14 +143,18 @@ def inspect_binary(path, source, issues):
 
 
 def macos(directory, arch, src, issues):
-    folder = directory / ('macOS-' + arch) / '雪栖 Rust.app'
+    folder = directory / ('macOS-' + arch) / '雪栖.app'
     contents = folder / 'Contents'
-    binary = contents / 'MacOS/xueqi-rust'
+    binary = contents / 'MacOS/xueqi'
     result = inspect_binary(binary, src, issues)
     result['files'] = inventory(contents)
     if set(result['files']) != MAC_FILES:
         issues.append(arch + ' 包内条目变化')
     info = plistlib.loads((contents / 'Info.plist').read_bytes())
+    if any(info.get(key) != folder.stem for key in ('CFBundleName', 'CFBundleDisplayName')):
+        issues.append(arch + ' 应用显示名与包名不一致')
+    if info.get('CFBundleExecutable') != binary.name or info.get('CFBundleIconFile') != 'Xueqi.icns':
+        issues.append(arch + ' 可执行文件或图标名称有误')
     result['id'] = info['CFBundleIdentifier']
     result['arch'] = command('lipo', '-archs', binary)
     if result['arch'] != {'arm64': 'arm64', 'x64': 'x86_64'}[arch] or result['id'] != ID:

@@ -1,4 +1,4 @@
-//! Rust 构造显示列表。宿主的 WebGL 画笔只上传顶点、绘制精灵和返回当前帧的透明边界。
+//! 为 Metal 和 WebGL 构造每帧的显示列表，包括积雪顶点、粒子和角色姿势。
 mod christmas;
 use crate::{
     companion::{

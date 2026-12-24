@@ -97,7 +97,7 @@ def inspect(folder):
     require(digest(files[NAMES[1]]) == LOADER, 'WebView2Loader')
     result = dict(payload={n: pe(v) if n in NAMES[:2] else entry(v) for n, v in files.items()})
     for mode, flag in [('Setup', 0), ('Portable', 2)]:
-        exe = read(folder / ('雪栖-Rust-Windows-x64-' + mode + '-v0.3.3.exe'))
+        exe = read(folder / f'Xueqi-0.3.4-Windows-x64-{mode}.exe')
         parts = blocks(exe, flag)
         require(len(parts) == (10 if mode == 'Setup' else 8), '块数量')
         require(digest(parts[1]) == SYSTEM and parts[2:8] == list(files.values()), mode + ' 载荷逐字核对')

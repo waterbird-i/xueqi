@@ -1,5 +1,5 @@
 //! WebView2 的窗口型内部控件可能自行注册 OLE 目标。只接管当前面板及已核实的浏览器子窗口。
-//! 保留 WebView2 的点击、滚轮与可访问性。拖放路径留在 Rust，页面只收到一次性授权编号。
+//! 保留 WebView2 的点击、滚轮与可访问性。拖放路径仅保存在宿主进程，页面只收到一次性授权编号。
 use super::{Event, Point, host, modal, post, screen, shell};
 use crate::platform::drop_ticket;
 use ::windows::{

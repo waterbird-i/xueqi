@@ -1,7 +1,7 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// 与 Rust 顶点和 WebGL 画笔共用逻辑坐标。Metal 的深度已在 [0,1] 内。
+// 输入顶点与 WebGL 画笔共用逻辑坐标。Metal 的深度已在 [0,1] 内。
 struct Uniforms {
     float2 res;
     float px, time, amount, weather, spread, thaw, radius, pad;
