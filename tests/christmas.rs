@@ -190,6 +190,9 @@ fn snowy_windows_and_dock_have_no_extra_sprites_or_wakeups() {
 fn frozen_footprints_keep_eight_fps_until_input() {
     use xueqi_rust::{geometry::Monitor, platform::Display, surface::Surface};
     let mut s = scene();
+    // This test drives a 120 Hz surface and requires its first 10 ms wake-up frame.
+    // The Windows default (Balanced) caps rendering at 60 Hz.
+    s.settings.quality = Quality::High;
     s.idle_sec = 720.;
     step(&mut s, None);
     s.dodo.visible = true;

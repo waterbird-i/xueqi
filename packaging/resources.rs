@@ -1,4 +1,4 @@
-//! 生成 COFF 链接器可读的 Win32 二进制资源，避免调用主机的资源编译器。
+//! 生成 Win32 二进制资源，Windows 本机 GNU 构建再将其转换为 COFF 对象。
 use std::{env, fs, path::PathBuf};
 
 fn push(out: &mut Vec<u8>, kind: u16, id: u16, data: &[u8]) {
@@ -38,5 +38,21 @@ pub fn build() {
     push(&mut out, 24, 1, include_bytes!("app.manifest"));
     let path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("xueqi.res");
     fs::write(&path, out).expect("写入 Win32 图标与 DPI 清单");
+    // Native GNU ld needs a COFF object. The cross-build uses Zig's linker directly.
+    #[cfg(windows)]
+    let path = if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+        let object = path.with_extension("o");
+        let status = std::process::Command::new("windres")
+            .args(["-J", "res", "-O", "coff", "-i"])
+            .arg(&path)
+            .arg("-o")
+            .arg(&object)
+            .status()
+            .expect("Windows GNU 构建需要 windres");
+        assert!(status.success(), "转换 Win32 资源失败");
+        object
+    } else {
+        path
+    };
     println!("cargo:rustc-link-arg-bin=xueqi-rust={}", path.display());
 }

@@ -1,0 +1,3 @@
+# Preserve the exact label bytes and checksum record on Windows checkouts.
+/view/labels.mjs text eol=lf
+/tools/frozen.sha256 text eol=lf

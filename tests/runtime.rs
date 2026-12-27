@@ -332,13 +332,11 @@ fn isolated_paths_do_not_follow_links_or_parent_components() {
     atomic_write(&file, b"{}").unwrap();
     assert!(inside(&inside_dir, &file).is_ok());
     assert!(inside(&inside_dir, &inside_dir).is_err());
-    assert!(
-        inside(
-            &inside_dir,
-            &inside_dir.join("..").join("work").join("copy.json")
-        )
-        .is_err()
-    );
+    // PathBuf::join on a Windows verbatim path normalizes ".." before inside() sees it.
+    let mut parent = inside_dir.as_os_str().to_owned();
+    let sep = std::path::MAIN_SEPARATOR;
+    parent.push(format!("{sep}..{sep}work{sep}copy.json"));
+    assert!(inside(&inside_dir, std::path::Path::new(&parent)).is_err());
     assert!(inside(&inside_dir, &root).is_err());
     assert_eq!(read_json(&file), json!({}));
     #[cfg(unix)]
