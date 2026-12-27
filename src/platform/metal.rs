@@ -197,8 +197,7 @@ fn pose(p: Option<Pose>) -> ([f64; 32], Slice) {
         p.stars,
     ]);
     for (slot, f) in data[18..].chunks_exact_mut(7).zip(p.feet) {
-        let root = p.local(10.5 * f.side, 35.);
-        slot.copy_from_slice(&[f.side, f.x, f.y, f.width, f.angle, f.knee, root.y]);
+        slot.copy_from_slice(&[f.side, f.x, f.y, f.width, f.angle, f.knee, f.toe_shift]);
     }
     (data, Slice::default())
 }

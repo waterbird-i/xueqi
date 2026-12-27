@@ -81,7 +81,8 @@ static void face(G g,const double *p,BOOL rim) {
 static void limb(G g,const double *p,const double *f,BOOL rim) {
     double side=f[0],x=f[1],y=f[2],width=f[3],angle=f[4],knee=f[5];
     double rootX=p[1]+10.5*side*(1+p[4]*.48)*cos(p[3])-35*(1-p[4])*sin(p[3]);
-    double rootY=f[6],sn=sin(angle),cs=cos(angle),ax=x-3*sn,ay=y+3*cs;
+    double rootY=p[2]-96+10.5*side*(1+p[4]*.48)*sin(p[3])+35*(1-p[4])*cos(p[3]);
+    double sn=sin(angle),cs=cos(angle),ax=x-3*sn,ay=y+3*cs;
     double guide=-MIN(10,(ay-rootY)*.32);
     CGContextMoveToPoint(g,rootX,rootY);
     CGContextAddCurveToPoint(g,rootX+(ax-rootX)*.38+knee,rootY+(ay-rootY)*.38,x-guide*sn,y+guide*cs,ax,ay);
@@ -89,7 +90,7 @@ static void limb(G g,const double *p,const double *f,BOOL rim) {
     CGPathRef leg=CGContextCopyPath(g);
     stroke(g,rim?Paper:Ink,rim?23:19);
     CGContextSaveGState(g);
-    CGContextTranslateCTM(g,x,y); CGContextRotateCTM(g,angle); CGContextScaleCTM(g,side,1);
+    CGContextTranslateCTM(g,x,y); CGContextRotateCTM(g,angle); CGContextTranslateCTM(g,f[6],0); CGContextScaleCTM(g,side,1);
     double toe=10+26*width;
     CGContextMoveToPoint(g,-9.5,3);
     CGContextAddQuadCurveToPoint(g,-9.5,-5,0,-5); CGContextAddQuadCurveToPoint(g,8,-5,9.5,-4);
@@ -102,7 +103,7 @@ static void limb(G g,const double *p,const double *f,BOOL rim) {
     if (!rim) {
         CGContextAddPath(g,leg); stroke(g,Paper,5.1);
         CGContextSaveGState(g);
-        CGContextTranslateCTM(g,x,y); CGContextRotateCTM(g,angle); CGContextScaleCTM(g,side,1);
+        CGContextTranslateCTM(g,x,y); CGContextRotateCTM(g,angle); CGContextTranslateCTM(g,f[6],0); CGContextScaleCTM(g,side,1);
         CGContextMoveToPoint(g,-2.55,4); CGContextAddLineToPoint(g,2.55,4);
         CGContextAddQuadCurveToPoint(g,2.55,7,5,5.4);
         CGContextAddCurveToPoint(g,11,2,toe-9,0,toe-9,7);

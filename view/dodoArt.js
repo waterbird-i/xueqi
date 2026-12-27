@@ -123,6 +123,7 @@ function limb(g, p, f, rim) {
     g.save();
     g.translate(f.x, f.y);
     g.rotate(f.angle);
+    g.translate(f.toeShift || 0, 0);
     g.scale(f.side, 1);
     shape(g, d, fill, stroke, width);
     g.restore();

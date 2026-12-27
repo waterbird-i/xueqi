@@ -112,6 +112,9 @@ impl Cushion {
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct Foot {
     pub side: f64,
+    /// Horizontal offset of the shoe from the ankle in the rotated foot frame.
+    #[serde(rename = "toeShift")]
+    pub toe_shift: f64,
     pub x: f64,
     pub y: f64,
     pub width: f64,
@@ -121,12 +124,13 @@ pub struct Foot {
 }
 impl Foot {
     pub fn shoe(&self, x: f64, y: f64) -> Point {
-        let dx = self.side
-            * if x > 10. {
-                10. + (x - 10.) * self.width
-            } else {
-                x
-            };
+        let dx = self.toe_shift
+            + self.side
+                * if x > 10. {
+                    10. + (x - 10.) * self.width
+                } else {
+                    x
+                };
         let (s, c) = self.angle.sin_cos();
         Point::new(self.x + dx * c - y * s, self.y + dx * s + y * c)
     }
@@ -197,7 +201,7 @@ impl Pose {
         let base = g.base(lx);
         let mut height = 0.;
         for f in &mut self.feet {
-            let x = lx + dir * (f.x + f.side * 4.5) * SCALE;
+            let x = lx + dir * (f.x + f.toe_shift + f.side * 4.5) * SCALE;
             let dy = if g.base(x) == base {
                 (g.crust(x) - y) / SCALE
             } else {
@@ -410,52 +414,47 @@ impl Walk {
             ..
         } = *self;
         let mut p = Pose::idle(modulo(t, 4.));
+        let amount = ramp(t, 0., 0.14) * ramp(duration - t, 0., 0.14);
         if i < 2 {
             let high = i == 1;
             let pick = |a: f64, b: f64| if high { a } else { b };
-            let period = PERIOD[i];
-            let cycle = modulo(t / period, 1.);
-            let beat = modulo(cycle * 2., 1.);
-            let lift = wave(beat).powi(2);
-            p.y = pick(3., 1.) - pick(13., 6.) * lift;
-            p.x = 2. + pick(3., 1.6) * (TAU * beat).sin() - pick(5.4, 3.5) * (TAU * cycle).sin();
-            p.tilt = if high {
-                -0.045 + 0.077 * (TAU * (cycle - 0.09)).cos() - 0.037 * lift
-            } else {
-                0.018 + 0.023 * (TAU * cycle).sin()
-            };
-            p.tip_x = pick(-7., -3.) + pick(5., 1.8) * (TAU * (beat - 0.15)).sin();
-            p.tip_y += pick(2.6, 0.95) * (TAU * beat).cos();
+            // Match the game's light step and bouncing step. The desktop
+            // keeps its own travel clock, so arrivals and jumps stay in sync.
+            let cycle = modulo(t / PERIOD[i], 1.);
+            let phase = TAU * cycle;
+            let load = (2. * phase + 0.4).cos();
+            let sway = phase.cos() * pick(1.55, 1.);
+            p.x = 1.8 * sway;
+            p.y = -(3.3 - 2.2 * load) * pick(2.9, 2.);
+            p.tilt = pick(0.03, 0.07) + 0.048 * sway;
+            p.squish = 0.025 * load;
+            p.tip_x = -8. + pick(10., 6.5) * (phase - 0.8).cos();
             p.look = pick(3., 4.);
             p.hum = high;
-            for (j, f) in p.feet.iter_mut().enumerate() {
-                let q = modulo(cycle + j as f64 * 0.5, 1.) * 2.;
-                let u = modulo(q, 1.);
-                f.stance = q < 1.;
-                let z = if f.stance { 0. } else { wave(u).powi(2) };
-                let offset = if f.stance {
-                    0.5 - u
-                } else {
-                    -0.5 - u + 2. * smooth(u)
-                };
-                let half = period / 2.;
-                let shift = if j == 1 { 0. } else { half };
-                let start = 1. - ramp(t, shift, shift + half);
-                let end = ramp(
-                    t,
-                    duration - period + shift,
-                    duration - period + shift + half,
-                );
-                let settle = start + end;
-                f.x = f.side * (7. + stride / 2. + 4. * settle) + stride * offset;
-                f.width = if j == 1 {
-                    1.
-                } else {
-                    0.85 + 0.15 * settle - 0.14 * z
-                };
-                f.angle = z * (pick(0.38, 0.23) * (PI * u).cos() - pick(0.24, 0.12));
-                f.y -= pick(23., 15.) * z;
-                f.knee = z * (pick(3., 2.) + f.side * 1.8);
+            // Keep the amplitude modest on very short trips. The two boots
+            // pass under the cheek instead of shuffling on separate tracks.
+            let reach = pick(2.35, 2.) * (stride / STRIDES[i]).sqrt();
+            // Reference distance of one left/right pair at game speed 260.
+            const CYCLE: f64 = 40. + 0.26 * 260.;
+            let stance = 15. / CYCLE;
+            let hop = pick(5.2, 0.) * (-load).max(0.);
+            for f in &mut p.feet {
+                let beat = modulo(cycle + if f.side > 0. { 0.5 } else { 0. }, 1.) - 0.5;
+                let a = (beat.abs() - stance).max(0.) / (0.5 - stance) * PI / 2.;
+                let travel = -beat.clamp(-stance, stance) * CYCLE * a.cos();
+                let lift = a.sin() * (7. - 0.12 * travel) * pick(1.15, 1.);
+                let roll = (2. * a).sin() * if beat > 0. { 0.35 } else { -0.2 } - 0.009 * travel;
+                f.stance = amount == 0. || (a == 0. && hop == 0.);
+                f.x += (4. * f.side - 6. + reach * travel - f.x) * amount;
+                f.knee = (3. + 1.35 * lift) * amount;
+                f.angle = (roll - 0.06) * amount;
+                // Move the boot around its ankle, keeping the calf attached
+                // to the same hip as the trailing toe turns forward.
+                f.toe_shift = if f.side < 0. { 20. } else { -3. } * amount;
+                // The bottom edge runs from heel to toe. Keep its lower end
+                // planted while rolling the shoe, then lift from that point.
+                let sole = f.shoe(0., 22.).y.max(f.shoe(9., 22.).y);
+                f.y -= sole + (lift * 2.25 + hop) * amount;
             }
         } else {
             let cycle = modulo(t * 1.5, 1.);
@@ -481,10 +480,10 @@ impl Walk {
                 p.dust = modulo(cycle - 0.81, 1.) / 0.29;
             }
         }
-        let amount = ramp(t, 0., 0.14) * ramp(duration - t, 0., 0.14);
         if i != 2 {
             p.x *= amount;
             p.y *= amount;
+            p.squish *= amount;
         }
         p.tilt *= amount;
         p.tip_x *= amount;
@@ -493,5 +492,44 @@ impl Walk {
         p.hum &= amount > 0.3;
         p.clock = Some(t);
         p
+    }
+}
+
+#[cfg(test)]
+mod walk_tests {
+    use super::*;
+
+    #[test]
+    fn walking_returns_to_idle_and_alternates_support() {
+        for kind in [0, 1] {
+            let mut w = Walk::plan(kind, 50., 50. + Walk::distance(kind, 2.));
+            for end in [0., w.duration] {
+                w.elapsed = end;
+                let p = w.pose();
+                assert!(p.y.abs() < 1e-9 && p.squish.abs() < 1e-9);
+                for f in p.feet {
+                    assert!(f.stance && (f.x - 11. * f.side).abs() < 1e-9);
+                    assert!(f.toe_shift.abs() < 1e-9 && (f.y + 22.).abs() < 1e-9);
+                }
+            }
+            let mut support = Vec::new();
+            let mut crossed = false;
+            for frame in 0..=240 {
+                w.elapsed = w.duration * frame as f64 / 240.;
+                let [back, front] = w.pose().feet;
+                crossed |= back.x > front.x;
+                for f in [back, front] {
+                    let ground = f.shoe(0., 22.).y.max(f.shoe(9., 22.).y);
+                    assert!(ground <= 1e-9);
+                    if f.stance {
+                        assert!(ground.abs() < 1e-9);
+                        if frame > 0 && frame < 240 && support.last() != Some(&f.side) {
+                            support.push(f.side);
+                        }
+                    }
+                }
+            }
+            assert!(crossed && support.len() >= 4);
+        }
     }
 }

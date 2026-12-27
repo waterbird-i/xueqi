@@ -109,6 +109,7 @@ impl Reaction {
             for (i, f) in p.feet.iter_mut().enumerate() {
                 let old = prev.feet[if sign > 0. { i } else { 1 - i }];
                 blend(&mut f.x, old.x * sign);
+                blend(&mut f.toe_shift, old.toe_shift * sign);
                 blend(&mut f.angle, old.angle * sign);
                 blend(&mut f.knee, old.knee * sign);
                 blend(&mut f.y, old.y);
