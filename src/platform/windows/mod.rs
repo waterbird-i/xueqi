@@ -47,6 +47,18 @@ const PANEL: isize = 3;
 const HOT: isize = 4;
 const UNDER: isize = 5;
 const MODAL: isize = 6;
+const CHAT: isize = 7;
+const BUBBLE: isize = 8;
+pub(crate) const BOT_CHAT: u64 = 0x7fff_fff0;
+pub(crate) const BOT_BUBBLE: u64 = BOT_CHAT + 1;
+fn page_role(id: u64) -> isize {
+    match id {
+        0 => PANEL,
+        BOT_CHAT => CHAT,
+        BOT_BUBBLE => BUBBLE,
+        _ => SKY,
+    }
+}
 const CLASS: &str = "XueqiRustDesktopWindow";
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
@@ -90,7 +102,15 @@ unsafe extern "system" fn dispatch(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -
             return 0;
         }
         (SKY, WM_NCHITTEST) => return HTTRANSPARENT as isize,
-        (SKY | HOT | UNDER, WM_MOUSEACTIVATE) => return MA_NOACTIVATE as isize,
+        (CHAT | BUBBLE, WM_CLOSE) => {
+            post(Event::Hide(if role == CHAT {
+                BOT_CHAT
+            } else {
+                BOT_BUBBLE
+            }));
+            return 0;
+        }
+        (SKY | HOT | UNDER | BUBBLE, WM_MOUSEACTIVATE) => return MA_NOACTIVATE as isize,
         (SKY, WM_ERASEBKGND) => return 1,
         (UNDER, WM_LBUTTONDOWN) => {
             input::count_click();
@@ -217,7 +237,7 @@ struct Page {
 }
 impl Page {
     fn role(&self) -> isize {
-        if self.id == 0 { PANEL } else { SKY }
+        page_role(self.id)
     }
     fn valid(&self) -> bool {
         host::owned(self.hwnd, self.role(), self.id)
@@ -334,6 +354,23 @@ impl Native {
         }
         a
     }
+    pub fn bottom_tray_height(&self, m: Monitor) -> f64 {
+        // A hidden taskbar still reports its full height below the monitor.
+        self.bars
+            .iter()
+            .map(|b| b.rect)
+            .filter(|r| {
+                r.w >= m.bounds.w * 0.5
+                    && r.x < m.bounds.right()
+                    && r.right() > m.bounds.x
+                    && r.y > m.bounds.y + m.bounds.h * 0.5
+                    && r.y < m.bounds.bottom() + 6.
+                    && r.bottom() >= m.bounds.bottom()
+                    && r.h < m.bounds.h * 0.5
+            })
+            .map(|r| r.h)
+            .fold(0., f64::max)
+    }
     pub fn left_pressed(&self) -> bool {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
         unsafe { GetAsyncKeyState(VK_LBUTTON as i32) < 0 }
@@ -445,8 +482,20 @@ impl Native {
     pub fn create(&mut self, id: u64, screen: u64, bounds: Rect, html: &str) -> io::Result<()> {
         self.close(id);
         let bounds = host::pixels(bounds);
-        let role = if id == 0 { PANEL } else { SKY };
+        let role = page_role(id);
         let hwnd = host::create(role, id, bounds)?;
+        if role == BUBBLE {
+            // DWM clips the actual HWND, including the WebView child, on Windows 11.
+            let round = 2u32;
+            unsafe {
+                DwmSetWindowAttribute(
+                    hwnd,
+                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                    (&round as *const u32).cast(),
+                    4,
+                );
+            }
+        }
         let acrylic = id == 0 && host::acrylic(hwnd);
         let web = match web::Web::new(self.env.as_ref().unwrap(), id, hwnd, html, acrylic) {
             Ok(web) => web,
@@ -474,6 +523,13 @@ impl Native {
             },
         );
         Ok(())
+    }
+    pub fn move_chat(&self) {
+        if let Some(p) = self.pages.get(&BOT_CHAT).filter(|p| p.valid()) {
+            unsafe {
+                PostMessageW(p.hwnd, WM_SYSCOMMAND, (SC_MOVE | 2) as usize, 0);
+            }
+        }
     }
     pub fn refresh_drop(&mut self) {
         if let Some(reg) = self.pages.get_mut(&0).and_then(|p| p.drop_target.as_mut()) {
@@ -506,14 +562,15 @@ impl Native {
         let Some(page) = self.pages.get(&id) else {
             return;
         };
-        let focus = id == 0 && focus;
+        // Hover passes false. A click on the inline composer can explicitly request focus.
+        let focus = matches!(id, 0 | BOT_CHAT | BOT_BUBBLE) && focus;
         let r = host::pixels(r);
         if !shown {
             input::cancel_web(id);
         }
         let success = page.valid()
             && if shown {
-                (id == 0 || host::safe_layer(page.hwnd))
+                (page.role() != SKY || host::safe_layer(page.hwnd))
                     && place(page.hwnd, r, true, focus)
                     && screen::bounds(page.hwnd) == Some(r)
             } else {
@@ -532,7 +589,7 @@ impl Native {
             }
             return;
         }
-        if shown && id != 0 {
+        if shown && page.role() == SKY {
             let status = self.canvas_status(id);
             if matches!(status, CanvasStatus::Ready(_))
                 && ![(0.1, 0.1), (0.9, 0.9), (0.9, 0.1), (0.1, 0.9)]
@@ -559,7 +616,7 @@ impl Native {
         status
     }
     pub fn bounds(&self, id: u64) -> Option<Rect> {
-        if id != 0 {
+        if page_role(id) == SKY {
             return self.canvas_status(id).bounds();
         }
         let page = self.pages.get(&id)?;

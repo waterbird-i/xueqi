@@ -99,6 +99,23 @@ macro_rules! original {
         })
     };
 }
+#[cfg(windows)]
+pub(crate) fn bot(bubble: bool) -> String {
+    let css = concat!(
+        include_str!("../view/bot.css"),
+        include_str!("../view/effort.css"),
+        include_str!("../view/delegate.css")
+    );
+    let icon = image("png", include_bytes!("../assets/dodo/idle.png"));
+    let mode = if bubble { "bubble" } else { "chat" };
+    let mut out = format!(
+        r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">{CSP}<style>{css}</style></head><body class="{mode}"><header><img alt="dodo" src="{icon}"><div id="title">雪栖 · dodo</div><button id="close" title="收起">×</button></header>{START}"#
+    );
+    script!(&mut out, "bridge.js", "effort.js", "delegate.js", "bot.js");
+    out.push_str("</script></body></html>");
+    out
+}
+
 pub fn panel(isolated: bool) -> String {
     let css = include_str!("../view/panel.css").replace(
         "../../assets/dodo/folio.svg",

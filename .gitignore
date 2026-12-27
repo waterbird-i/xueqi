@@ -22,6 +22,7 @@
 !/tools/frames.sh
 !/tools/nsis_payload.py
 !/tools/labels.test.mjs
+!/tools/bot.test.mjs
 !/tools/audit.py
 !/tools/frozen.sha256
 .env

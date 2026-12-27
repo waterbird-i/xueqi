@@ -101,7 +101,8 @@ pub(super) fn create(role: isize, id: u64, r: Rect) -> io::Result<HWND> {
         SKY => SKY_STYLE | WS_EX_TOPMOST,
         HOT => LAYER | WS_EX_TOPMOST | WS_EX_TRANSPARENT,
         UNDER => LAYER | WS_EX_TOPMOST,
-        PANEL => WS_EX_TOPMOST,
+        PANEL | CHAT => WS_EX_TOPMOST,
+        BUBBLE => WS_EX_TOPMOST | WS_EX_NOACTIVATE,
         _ => 0,
     } | WS_EX_TOOLWINDOW;
     let r = pixels(r);

@@ -17,7 +17,11 @@ use crate::{
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, io, time::Instant};
 
+#[cfg(windows)]
+mod bot;
 mod christmas;
+#[cfg(windows)]
+mod codex;
 mod cycle;
 mod events;
 mod exercise;
@@ -32,6 +36,8 @@ fn create_sky(native: &mut Native, web: u64, screen: u64, bounds: Rect) -> io::R
 }
 
 pub struct Desktop {
+    #[cfg(windows)]
+    bot: bot::Bot,
     native: Native,
     store: Store,
     instance: Instance,
@@ -86,6 +92,8 @@ impl Desktop {
         let mut panel = Panel::default();
         panel.style = folders::load_style(&store);
         let mut app = Self {
+            #[cfg(windows)]
+            bot: bot::Bot::new(&store.root),
             native,
             store,
             instance,
@@ -186,6 +194,11 @@ impl Desktop {
             .get_mut(&evt.key.owner.screen)
             .filter(|s| s.owner == evt.key.owner)
             .is_some_and(|s| s.scene.drag(evt));
+        #[cfg(windows)]
+        if accepted && self.surfaces[&evt.key.owner.screen].scene.bot_clicked {
+            self.bot.screen = Some(evt.key.owner.screen);
+            self.open_bot();
+        }
         if self.lab.is_some() {
             self.report(
                 "drag",

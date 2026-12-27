@@ -76,7 +76,10 @@ pub struct Scene {
     pub acc: f64,
     pub cursor: Option<Cursor>,
     pub token: Option<u64>,
+    pub bot_enabled: bool,
+    pub bot_hover: bool,
     pub(crate) floor: crate::taskbar::FloorMotion,
+    pub bot_clicked: bool,
     pub ledges: Ledges,
     pub fleet: Fleet,
     pub particles: Particles,
@@ -117,7 +120,10 @@ impl Scene {
             acc: 0.,
             cursor: None,
             token: None,
+            bot_enabled: false,
+            bot_hover: false,
             floor: Default::default(),
+            bot_clicked: false,
             ledges: Ledges::new(area),
             fleet: Fleet::default(),
             particles: Particles::new(14000, seed),
@@ -190,7 +196,8 @@ impl Scene {
             && !self.suspended
             && self.settings.enabled
             && self.clearing <= 0.
-            && self.settings.cursor_interaction
+            && (self.settings.cursor_interaction
+                || (self.bot_enabled && self.settings.dodo && !self.dodo.bird()))
     }
     pub fn reset_input(&mut self) {
         self.play.cancel(&self.ledges);
@@ -249,21 +256,34 @@ impl Scene {
         if let Some(t) = self.dodo.target(&self.ledges.ground, c) {
             return Some(t);
         }
-        if self.leaving {
+        if self.leaving || !self.settings.cursor_interaction {
             None
         } else {
             self.play.target(&self.ledges, c)
         }
     }
     pub fn drag(&mut self, e: DragEvent) -> bool {
+        self.bot_clicked = false;
         let dodo = e.key.id == DODO;
         if e.kind == Input::Down {
             let Some(p) = e.local else { return false };
             if self.interactive()
                 && if dodo {
-                    self.dodo.begin(&self.ledges.ground, p, true)
+                    let g = &self.ledges.ground;
+                    let body = self.bot_enabled
+                        && self
+                            .dodo
+                            .bounds(g)
+                            .is_some_and(|r| p.y >= r.y + 6. + (r.h - 12.) * 0.2);
+                    let ok = self.dodo.begin(g, p, true);
+                    if ok && let Some(grab) = &mut self.dodo.events.grab {
+                        grab.body = body;
+                    }
+                    ok
                 } else {
-                    !self.leaving && self.play.begin(&self.ledges, e.key.id, p)
+                    self.settings.cursor_interaction
+                        && !self.leaving
+                        && self.play.begin(&self.ledges, e.key.id, p)
                 }
             {
                 self.stroke.reset();
@@ -289,6 +309,11 @@ impl Scene {
             && let Some(p) = e.local
         {
             if dodo {
+                self.bot_clicked = self
+                    .dodo
+                    .events
+                    .grab
+                    .is_some_and(|g| g.body && !g.canceled && g.start.distance(p) < 3.);
                 self.dodo.drop_at(&mut self.ledges, p);
             } else if let Some(id) = self.play.release(&self.ledges, p, &mut self.particles)
                 && self.settings.dodo
@@ -537,7 +562,7 @@ impl Scene {
         }
         if self.dodo.events.grab.is_some() {
             self.dodo.move_to(&mut self.ledges.ground, cursor);
-        } else if self.leaving {
+        } else if self.leaving || !self.settings.cursor_interaction {
             self.cursor = cursor.map(|v| Cursor {
                 x: v.x,
                 y: v.y,
@@ -632,15 +657,26 @@ impl Scene {
             let auto =
                 self.play.drag.is_none() && !self.fleet.busy(&self.ledges.ground, self.dodo.lx);
             let snowy = self.ledges.ground.peak > 0.25;
-            self.dodo.step(
-                &mut self.ledges,
-                &self.fleet,
-                &mut self.play,
-                &mut self.particles,
-                dt,
-                snowy,
-                auto,
-            );
+            // Keep the pet near the floating controls without interrupting falls or window tracking.
+            if !self.bot_hover
+                || self.leaving
+                || !self.dodo.visible
+                || self.dodo.busy()
+                || self.dodo.jump.is_some()
+                || self.dodo.events.grab.is_some()
+                || self.dodo.events.air.is_some()
+                || self.dodo.events.perch.is_some()
+            {
+                self.dodo.step(
+                    &mut self.ledges,
+                    &self.fleet,
+                    &mut self.play,
+                    &mut self.particles,
+                    dt,
+                    snowy,
+                    auto,
+                );
+            }
             if self.leaving && self.dodo.events.finished {
                 self.departed = true;
             }

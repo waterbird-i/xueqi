@@ -242,14 +242,14 @@ impl Web {
         acrylic: bool,
     ) -> io::Result<Self> {
         let hwnd = HWND(parent);
-        let (controller, composition) = if id == 0 {
+        let (controller, composition) = if super::page_role(id) != super::SKY {
             (windowed(env, hwnd)?, None)
         } else {
             let (control, composition) = composition(env, hwnd)?;
             (control, Some(composition))
         };
         unsafe {
-            let background = if id != 0 || acrylic {
+            let background = if super::page_role(id) == super::SKY || acrylic {
                 COREWEBVIEW2_COLOR::default()
             } else {
                 COREWEBVIEW2_COLOR {

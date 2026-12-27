@@ -18,6 +18,193 @@ use xueqi_rust::{
 };
 
 #[test]
+fn bot_separates_crown_drag_from_body_click() {
+    use xueqi_rust::hit::{DODO, DragEvent, Input, Key, Owner};
+    let (mut s, _) = jumping(-1., true, 80.);
+    s.bot_enabled = true;
+    s.dodo.visible = true;
+    let bounds = s.dodo.bounds(&s.ledges.ground).unwrap();
+    let body = Point::new(bounds.x + bounds.w / 2., bounds.y + bounds.h / 2.);
+    let crown = Point::new(body.x, bounds.y + 7.);
+    let key = Key {
+        owner: Owner {
+            screen: 1,
+            epoch: 1,
+        },
+        token: 42,
+        id: DODO,
+    };
+    let input = |kind, p| DragEvent {
+        key,
+        kind,
+        local: Some(p),
+    };
+    assert!(s.drag(input(Input::Down, body)));
+    s.drag(input(Input::Up, body));
+    assert!(s.bot_clicked);
+    s.drag(input(Input::Down, body));
+    s.drag(input(Input::Move, crown));
+    assert!(!s.dodo.events.grab.unwrap().moved);
+    s.drag(input(Input::Up, body));
+    assert!(!s.bot_clicked);
+    s.drag(input(Input::Down, body));
+    s.drag(input(Input::Cancel, body));
+    assert!(!s.bot_clicked);
+    s.drag(input(Input::Down, crown));
+    s.drag(input(Input::Up, crown));
+    assert!(!s.bot_clicked);
+    s.settings.cursor_interaction = false;
+    s.drag(input(Input::Down, crown));
+    s.drag(input(Input::Move, body));
+    assert!(s.dodo.events.grab.unwrap().moved);
+    s.drag(input(Input::Up, body));
+    assert!(!s.bot_clicked);
+}
+
+#[test]
+fn bot_scaled_hit_gate_body_and_crown() {
+    use xueqi_rust::{
+        geometry::Monitor,
+        hit::{ArmResult, HitGate, HitWindow, Input, Key, Owner, View},
+    };
+    struct Native;
+    impl HitWindow for Native {
+        fn arm(&mut self, _: Key, _: Rect) -> ArmResult {
+            ArmResult::Ready
+        }
+        fn health(&self, _: Key, _: Rect) -> ArmResult {
+            ArmResult::Ready
+        }
+        fn disarm(&mut self, _: bool) {}
+    }
+    for scale in [1., 1.25, 1.5, 1.75, 2.] {
+        for snow in [false, true] {
+            for trial in ["top", "tap", "out", "cancel", "jitter", "timeout", "panel"] {
+                let (mut s, _) = jumping(-1., true, 80.);
+                s.bot_enabled = true;
+                s.dodo.visible = true;
+                s.settings.cursor_interaction = snow;
+                let bounds = Rect::new(-2000., -40., 960. * scale, 610. * scale);
+                let monitor = Monitor {
+                    id: 2,
+                    windows: true,
+                    dpi: scale,
+                    bounds,
+                    work: bounds,
+                    primary: false,
+                };
+                let b = s.dodo.bounds(&s.ledges.ground).unwrap();
+                let pt = Point::new(
+                    (bounds.x + (b.x + b.w / 2.) * scale).round(),
+                    (bounds.y
+                        + (if trial == "top" {
+                            b.y + 8.
+                        } else {
+                            b.y + b.h * 0.5
+                        }) * scale)
+                        .round(),
+                );
+                let view = View {
+                    owner: Owner {
+                        screen: 2,
+                        epoch: 1,
+                    },
+                    monitor,
+                    actual: bounds,
+                    cursor: Some(pt),
+                    dock: None,
+                    panel: (trial == "panel").then_some(bounds),
+                    enabled: s.interactive(),
+                    farewell: false,
+                };
+                let target = s.dodo.target(&s.ledges.ground, Some(monitor.point(pt)));
+                assert!(target.is_some() && view.enabled);
+                let mut gate = HitGate::default();
+                let mut win = Native;
+                gate.update(&mut win, view, target, 10);
+                if trial == "panel" {
+                    assert!(gate.lease.is_none());
+                    continue;
+                }
+                let key = gate.lease.unwrap().key;
+                assert!(s.drag(gate.input(&mut win, view, key, Input::Down, 11).unwrap()));
+                assert_eq!(s.dodo.events.grab.unwrap().body, trial != "top");
+                let delta = if trial == "jitter" {
+                    2.
+                } else {
+                    (8.0 * scale).round()
+                };
+                let shifted = View {
+                    cursor: Some(Point::new(pt.x + delta, pt.y)),
+                    ..view
+                };
+                if matches!(trial, "top" | "jitter" | "out") {
+                    assert!(s.drag(gate.input(&mut win, shifted, key, Input::Move, 20).unwrap()));
+                    assert_eq!(s.dodo.events.grab.unwrap().moved, trial == "top");
+                }
+                let event = match trial {
+                    "timeout" => gate.inspect(&mut win, view, 600),
+                    "cancel" => gate.input(&mut win, view, key, Input::Cancel, 30),
+                    _ => gate.input(
+                        &mut win,
+                        if matches!(trial, "top" | "jitter") {
+                            shifted
+                        } else {
+                            view
+                        },
+                        key,
+                        Input::Up,
+                        30,
+                    ),
+                }
+                .unwrap();
+                assert!(s.drag(event));
+                assert_eq!(
+                    s.bot_clicked,
+                    matches!(trial, "tap" | "jitter"),
+                    "scale={scale},snow={snow},trial={trial}"
+                );
+                assert!(s.dodo.events.grab.is_none() && gate.lease.is_none());
+            }
+        }
+    }
+}
+#[test]
+fn bot_head_and_drag_thresholds() {
+    use xueqi_rust::hit::{DODO, DragEvent, Input, Key, Owner};
+    for offset in [-0.01, 0., 0.01] {
+        for dx in [2.99, 3., 3.01] {
+            let (mut s, _) = jumping(-1., true, 80.);
+            s.bot_enabled = true;
+            s.dodo.visible = true;
+            let rect = s.dodo.bounds(&s.ledges.ground).unwrap();
+            let p = Point::new(
+                rect.x + rect.w / 2.,
+                rect.y + 6. + (rect.h - 12.) * 0.2 + offset,
+            );
+            let ev = |kind, x| DragEvent {
+                key: Key {
+                    owner: Owner {
+                        screen: 1,
+                        epoch: 1,
+                    },
+                    token: 1,
+                    id: DODO,
+                },
+                kind,
+                local: Some(Point::new(p.x + x, p.y)),
+            };
+            assert!(s.drag(ev(Input::Down, 0.)));
+            assert_eq!(s.dodo.events.grab.unwrap().body, offset >= 0.);
+            assert!(s.drag(ev(Input::Move, dx)));
+            assert_eq!(s.dodo.events.grab.unwrap().moved, offset < 0. && dx >= 3.);
+            assert!(s.drag(ev(Input::Up, 0.)));
+            assert_eq!(s.bot_clicked, offset >= 0. && dx < 3.);
+        }
+    }
+}
+
+#[test]
 fn original_clip_delays_and_bag_rounds() {
     for (clip, (n, t)) in
         CLIPS

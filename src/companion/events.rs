@@ -26,6 +26,9 @@ pub struct Grab {
     pub lx: f64,
     pub foot: f64,
     pub moved: bool,
+    // 身体按下只跟踪点击，离开阈值后即使移回原点也不恢复。
+    pub body: bool,
+    pub canceled: bool,
 }
 #[derive(Debug, Clone, Copy, Default, Serialize)]
 pub struct Air {
@@ -76,8 +79,7 @@ impl Events {
     }
 }
 impl Companion {
-    pub fn target(&self, g: &Roof, cursor: Option<Point>) -> Option<Target> {
-        let cursor = cursor?;
+    pub fn bounds(&self, g: &Roof) -> Option<Rect> {
         let b = self.events.ink?;
         if self.bird() || !self.visible || self.events.grab.is_some() {
             return None;
@@ -92,7 +94,11 @@ impl Companion {
             .events
             .perch
             .map_or(bottom, |p| bottom.min(p.ledge.floor()));
-        let rect = Rect::edges(left, top, right, bottom);
+        Some(Rect::edges(left, top, right, bottom))
+    }
+    pub fn target(&self, g: &Roof, cursor: Option<Point>) -> Option<Target> {
+        let cursor = cursor?;
+        let rect = self.bounds(g)?;
         rect.contains(cursor).then_some(Target { id: DODO, rect })
     }
     pub fn begin(&mut self, g: &Roof, p: Point, verified: bool) -> bool {
@@ -108,6 +114,8 @@ impl Companion {
             lx: self.lx,
             foot: self.y(g),
             moved: false,
+            body: false,
+            canceled: false,
         });
         true
     }
@@ -116,6 +124,12 @@ impl Companion {
             return;
         };
         let (dx, dy) = (p.x - grab.start.x, p.y - grab.start.y);
+        if grab.body {
+            if dx.hypot(dy) >= 3. {
+                self.events.grab.as_mut().unwrap().canceled = true;
+            }
+            return;
+        }
         if !grab.moved {
             if dx.hypot(dy) < 3. {
                 return;

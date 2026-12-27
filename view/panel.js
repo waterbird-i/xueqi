@@ -434,6 +434,14 @@ receive((packet, parseMs) => {
   const start = performance.now();
   switch (packet.kind) {
     case 'init':
+      if (packet.botAvailable && !$('#botEntry')) {
+        const button = document.createElement('button');
+        button.id = 'botEntry';
+        button.textContent = 'dodo 对话 ↗';
+        button.style.cssText = 'font-size:12px;color:inherit;padding:5px 9px;border:1px solid #97b6ce66;border-radius:14px;background:#80bad326;cursor:pointer';
+        button.onclick = () => api.action('bot');
+        $('.top .brand').after(button);
+      }
       document.body.classList.add(packet.windows ? 'win' : 'mac');
       PLOW_STEPS = packet.intervals;
       styleId = STYLES.some(s => s.id === packet.style) ? packet.style : STYLES[0].id;

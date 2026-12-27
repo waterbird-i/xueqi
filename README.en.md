@@ -22,6 +22,10 @@ To sweep snow away, move faster. One stroke clears a thin layer and leaves a sha
 
 ## Play with dodo
 
+**Chat with dodo (Windows only).** Click the black-and-white dodo’s body to chat or drag the top of its head to move it. Use the model picker beside Send to switch between Codex and Antigravity without losing your draft or messages. Your next message shares recent exchanges with the new service. Start a new chat first to keep that context separate.
+
+Install the corresponding CLI and sign in first. Messages use your account quota. With collaboration enabled, you can review and edit each task before it goes to the other assistant. [Model selection and collaboration guide (Chinese)](BOT.md)
+
 **Roll a ball past dodo.** Sometimes dodo watches it go by. Sometimes you get a kick back. Choose **天气 → 让 dodo 扔雪球** to see dodo scoop snow up with a foot, bounce a ball off its forehead or flick it away with its antenna.
 
 **Give dodo a window seat.** Drag the black-and-white dodo above a window and let go. It lands on the first visible ledge wide enough for its feet and follows the window as you move or resize it, even without snow. Close or minimize the window, or cover the landing spot, and dodo falls. You can catch it again in midair.
@@ -68,13 +72,13 @@ The panel opens on first launch. Press Esc to hide it and leave the snow falling
 
 ## Download and install
 
-[雪栖 v0.3.5](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.5) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/SHA256SUMS)
+[雪栖 v0.3.6](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.6) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/SHA256SUMS)
 
 | Device | Download |
 | --- | --- |
-| macOS · Apple silicon | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-x64.zip) |
-| Windows x64 | [Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-Windows-x64-Setup.exe) · [Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-Windows-x64-Portable.exe) |
+| macOS · Apple silicon | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-x64.zip) |
+| Windows x64 | [Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-Windows-x64-Setup.exe) · [Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-Windows-x64-Portable.exe) |
 
 - **macOS 13 or later** — Choose `macOS-arm64` on Apple silicon or `macOS-x64` on Intel. Open the DMG, drag the app to Applications and double-click the app. You can also open the app extracted from the ZIP.
 - **Windows x64** — Choose `Setup` for a per-user installation or `Portable` to run without installing. WebView2 Runtime and WebGL 2 are required. The portable app can still save preferences.

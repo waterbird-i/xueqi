@@ -22,6 +22,10 @@ macOS と Windows のデスクトップに雪が降ります。ウインドウ�
 
 ## dodo と遊ぶ
 
+**dodo とチャットする（Windows 限定）。** 白黒の dodo の体をクリックするとチャットが開きます。移動するときは頭のてっぺんをドラッグします。送信ボタンの横でモデルを選ぶと、下書きと履歴を残したまま Codex と Antigravity を切り替えられます。次の送信時に直近のやり取りも切り替え先に共有されます。共有したくない場合は、先に新しいチャットを開いてください。
+
+利用するサービスの CLI をインストールし、ログインしてください。送信には各アカウントの利用枠を使います。連携を有効にすると、もう一方のアシスタントへ依頼を送る前に内容を確認、編集できます。[モデル選択と連携の使い方（中国語）](BOT.md)
+
 **足元に雪玉を転がしてみましょう。** dodo は目で追ったり、ときどき蹴り返したりします。「天气 → 让 dodo 扔雪球」を選ぶと、足元の雪を集めて、足の甲で蹴り上げたり、おでこやアンテナで弾いたりします。
 
 **窓辺に連れていきましょう。** 白黒の dodo をウインドウの上までドラッグして放すと、足元で最初に見つかる、十分な広さのある縁に着地します。雪がなくても、ウインドウの移動やサイズ変更についてきます。閉じたり、最小化したり、足場を別のウインドウで隠したりすると落ちていきます。空中でもう一度つかめます。
@@ -68,13 +72,13 @@ macOS と Windows のデスクトップに雪が降ります。ウインドウ�
 
 ## ダウンロードとインストール
 
-[雪栖 v0.3.5](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.5) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/SHA256SUMS)
+[雪栖 v0.3.6](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.6) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/SHA256SUMS)
 
 | 環境 | ダウンロード |
 | --- | --- |
-| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-x64.zip) |
-| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-Windows-x64-Portable.exe) |
+| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-x64.zip) |
+| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-Windows-x64-Portable.exe) |
 
 - **macOS 13 以降** — Apple シリコンは `macOS-arm64`、Intel は `macOS-x64` を選びます。DMG を開き、中のアプリを「アプリケーション」にドラッグしてダブルクリックします。ZIP を展開して中のアプリを開くこともできます。
 - **Windows x64** — ユーザーごとにインストールする場合は `Setup`、インストールせずに起動する場合は `Portable` を選びます。WebView2 Runtime と WebGL 2 が必要です。ポータブル版でも設定が保存されることがあります。

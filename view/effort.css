@@ -1,0 +1,102 @@
+/* The sheet keeps the same window size while its settings page is open. */
+.sheet-title .effort-settings { margin-left:auto; width:auto; padding:0 7px; font:inherit; font-size:12px; font-weight:500; line-height:26px; }
+.sheet-title:has(.effort-settings) .reload { order:1; margin-left:0; }
+#modelSheet:has(.effort-panel:not([hidden])) > :not(.effort-panel) { display:none !important; }
+.effort-panel { display:flex; flex-direction:column; gap:8px; padding:8px 0 10px; overflow:auto; }
+.effort-panel > * { flex:none; }
+.effort-bar,.effort-toggle { display:flex; align-items:center; justify-content:space-between; }
+.effort-bar strong { font-weight:600; font-size:14px; }
+.effort-bar .link { padding:5px 8px; }
+.effort-preview {
+  border:1px solid var(--line); border-radius:11px; padding:7px 9px 5px;
+  background:var(--paper); overflow:hidden;
+}
+.effort-caption { display:block; color:var(--dim); font-size:11px; text-align:center; padding-top:4px; }
+.effort-gallery { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.effort-card {
+  font-size:12px; color:var(--dim); min-width:0; display:grid; justify-items:center;
+  padding:6px 2px; gap:4px; border:1px solid var(--line);
+}
+#modelSheet .effort-card[aria-pressed=true] {
+  background:var(--ice); border-color:var(--blue); color:var(--blue); box-shadow:inset 0 0 0 .5px var(--blue);
+}
+#modelSheet .effort-toggle {
+  padding:4px 1px; border-radius:0; font-size:13px; line-height:22px; border-top:1px solid var(--line);
+}
+.effort-toggle i { display:block; width:30px; height:18px; padding:3px; background:var(--dim); border-radius:6px; }
+.effort-toggle i::before { content:""; display:block; width:12px; height:12px; background:#fff; border-radius:3px; }
+.effort-toggle[aria-checked=true] i { background:#387fec; }
+.effort-toggle[aria-checked=true] i::before { transform:translateX(12px); }
+
+.effort-panel,.effort-control {
+  --spectrum:linear-gradient(100deg,#4ea2ea,#756ae9 75%,#a986ef);
+  --wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 260 24' preserveAspectRatio='none' fill='none' stroke-width='1.7'%3E%3Cpath stroke='%23a189ee' d='M0 12Q20 10 39 12T74 12Q90 7 110 12T144 12Q163 2 182 12T222 12Q241 7 260 12'/%3E%3Cpath stroke='%235184ed' d='M0 12Q20 13 39 12T74 12Q90 15 110 12T144 12Q163 25 182 12T222 12Q241 16 260 12'/%3E%3Cpath stroke='%234797ff' opacity='.62' d='M0 12Q20 15 39 12T74 12Q90 17 110 12T144 12Q163 8 182 12T222 12Q241 12 260 12'/%3E%3C/svg%3E");
+}
+.effort-control { position:relative; isolation:isolate; min-width:0; }
+.effort-control.lit:has(.effort-track)::before {
+  content:""; position:absolute; pointer-events:none; z-index:-1; inset:0 -10px;
+  background:radial-gradient(ellipse at var(--effort-center) 115%,#9d74ed88, #528aff55 42%, transparent 78%);
+  opacity:calc(.2 + var(--effort-strength) * .48);
+}
+.effort-control .tier-title small { font-weight:500; color:var(--blue); }
+.effort-track {
+  position:relative; display:flex; gap:2px; padding:3px; margin-top:6px; overflow-x:auto;
+  border-radius:9px; background:color-mix(in srgb,var(--hover) 80%, transparent);
+  user-select:none; touch-action:pan-y; cursor:ew-resize;
+}
+#modelSheet .effort-track .effort-stop {
+  font-size:12px; font-weight:500; padding:4px; line-height:18px; white-space:nowrap; color:var(--dim);
+  min-width:max-content; flex:1; cursor:pointer;
+}
+#modelSheet .effort-stop[aria-pressed=true] {
+  background:var(--paper); color:var(--ink); font-weight:600; box-shadow:0 1px 3px #0002,0 0 0 1px #0001;
+}
+.effort-wave .effort-track { padding-top:20px; }
+.effort-wave .effort-track::before {
+  content:""; position:absolute; inset:0 9px auto; height:20px; pointer-events:none;
+  background:var(--wave) center/100% 100% no-repeat; transform:scaleY(calc(.27 + var(--effort-strength) * 1.1));
+}
+.effort-slider .effort-track { padding-bottom:16px; }
+.effort-slider .effort-track::before {
+  content:""; position:absolute; inset:auto 10px 5px; height:6px;
+  background:linear-gradient(to right,#418bff 0 var(--effort-center),var(--dim) var(--effort-center));
+  mask:repeating-linear-gradient(to right,black 0 1.5px,transparent 1.5px 8px);
+}
+.effort-slider .effort-stop { position:relative; }
+.effort-slider .effort-stop[aria-pressed=true]::after {
+  content:""; position:absolute; inset:auto 30% -1px; height:3px; background:#5297ff; border-radius:3px;
+}
+.effort-spectrum .effort-track { background:var(--spectrum); }
+#modelSheet .effort-spectrum .effort-stop:not([aria-pressed=true]) { color:white; background:#152e6138; }
+#modelSheet .effort-spectrum .effort-stop[aria-pressed=true] { box-shadow:0 0 14px 2px #fff8; }
+.effort-capsule .effort-track { border-radius:20px; }
+#modelSheet .effort-capsule .effort-stop { border-radius:18px; }
+@media (hover:hover) {
+  .effort-control.effort-capsule { display:grid; }
+  .effort-capsule .tier-title, .effort-capsule .effort-track { grid-area:1 / 1; margin:0; min-width:0; }
+  .effort-capsule:has(.effort-track) .tier-title small {
+    padding:5px 12px; background:var(--hover); border-radius:18px;
+  }
+  .effort-capsule:has(.effort-track):is(:hover,:focus-within) .tier-title,
+  .effort-capsule:not(:hover,:focus-within) .effort-track { opacity:0; }
+}
+/* Miniatures mirror each control without nesting interactive elements. */
+.effort-art { position:relative; width:85%; height:22px; display:block; border-radius:5px; background:var(--hover); }
+.effort-art::after {
+  content:""; position:absolute; inset:4px 8% 4px auto; width:24%; background:var(--paper);
+  box-shadow:0 1px 3px #0002; border-radius:4px;
+}
+.effort-art.effort-wave { background:var(--wave) center/92% 100% no-repeat,var(--hover); }
+.effort-art.effort-wave::after { display:none; }
+.effort-art.effort-slider { border-bottom:5px dotted #5193fc; }
+.effort-art.effort-spectrum { background:var(--spectrum); }
+.effort-art.effort-capsule { border-radius:12px; width:65%; }
+.effort-art.effort-capsule::after { border-radius:12px; width:44%; }
+.effort-art.effort-classic { background:repeating-linear-gradient(to right,var(--hover) 0 22%, transparent 22% 25%); }
+@media (prefers-reduced-motion:no-preference) {
+  .effort-toggle i::before,.effort-wave .effort-track::before { transition:transform .2s ease-out; }
+  .effort-control::before,.effort-capsule .tier-title,.effort-capsule .effort-track { transition:opacity .16s ease; }
+}
+@media (forced-colors:active) {
+  .effort-toggle[aria-checked=true] i { outline:2px solid Highlight; }
+}

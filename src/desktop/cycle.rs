@@ -381,6 +381,10 @@ impl Desktop {
             }
         }
         self.schedule()?;
+        #[cfg(windows)]
+        if self.lab.is_none() {
+            self.bot_tick();
+        }
         if self.lab.is_some() {
             self.exercise()?;
         }

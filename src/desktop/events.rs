@@ -11,7 +11,14 @@ impl Desktop {
             return None;
         }
         let s = self.surfaces.get(&screen)?;
-        Some(s.view(self.native.bounds(s.web), p, self.native.bounds(0)))
+        let panel = self.native.bounds(0);
+        #[cfg(windows)]
+        let panel = [platform::BOT_CHAT, platform::BOT_BUBBLE]
+            .into_iter()
+            .filter_map(|id| self.bot.rect(id))
+            .find(|r| p.is_some_and(|p| r.contains(p)))
+            .or(panel);
+        Some(s.view(self.native.bounds(s.web), p, panel))
     }
     fn mouse(&mut self, token: u64, kind: Input, p: Point) {
         let Some(lease) = self.gate.lease.filter(|l| l.key.token == token) else {
@@ -351,6 +358,10 @@ impl Desktop {
         match kind {
             "ready" => {
                 let mut init = self.panel.init(&self.store, wall_ms());
+                #[cfg(windows)]
+                {
+                    init["botAvailable"] = json!(self.lab.is_none());
+                }
                 init["update"] = self.updater.status();
                 init["announceUpdate"] = json!(std::mem::take(&mut self.panel.announce_update));
                 self.panel_send(init);
@@ -372,6 +383,8 @@ impl Desktop {
                 }
             }
             "action" => match v["name"].as_str() {
+                #[cfg(windows)]
+                Some("bot") if self.lab.is_none() => self.open_bot(),
                 Some(name) if name.starts_with("update-") => {
                     self.command(name, PanelSource::PanelButton)?
                 }
@@ -489,6 +502,14 @@ impl Desktop {
         match event {
             #[cfg(target_os = "macos")]
             Event::Metal(web, receipt) => self.receipt(web, *receipt)?,
+            #[cfg(windows)]
+            Event::Web(id @ (platform::BOT_CHAT | platform::BOT_BUBBLE), text) => {
+                self.bot_message(id, &text)
+            }
+            #[cfg(windows)]
+            Event::Hide(id @ (platform::BOT_CHAT | platform::BOT_BUBBLE)) => self.hide_bot(id),
+            #[cfg(windows)]
+            Event::Lost(id @ (platform::BOT_CHAT | platform::BOT_BUBBLE)) => self.bot_lost(id),
             Event::Web(web, text) => self.page(web, &text)?,
             Event::Lost(web) => self.rebuild(web)?,
             Event::Mouse(token, kind, p) => self.mouse(token, kind, p),

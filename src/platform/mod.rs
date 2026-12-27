@@ -219,6 +219,8 @@ mod windows;
 #[cfg(windows)]
 pub(crate) use windows::taskbar_animations;
 #[cfg(windows)]
+pub(crate) use windows::{BOT_BUBBLE, BOT_CHAT};
+#[cfg(windows)]
 pub use windows::{Native, scope};
 
 #[cfg(test)]
