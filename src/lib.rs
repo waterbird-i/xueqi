@@ -22,6 +22,7 @@ pub mod settings;
 pub mod snow;
 pub mod stroke;
 pub mod surface;
+mod taskbar;
 pub mod tracks;
 pub mod update;
 pub mod view;

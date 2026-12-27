@@ -81,8 +81,54 @@ impl Desktop {
             self.native.check_session();
             self.poll_displays()?;
         }
+        #[cfg(windows)]
+        if ms >= self.next_bar_sample
+            && self.screens_ready
+            && !self.fixed()
+            && self.life.suspended.is_empty()
+            && self.store.settings.enabled
+        {
+            // Poll more often only while the pointer approaches an edge, the
+            // taskbar is moving, or the shell is about to hide it again.
+            let near = self.pointer().is_some_and(|p| {
+                self.displays.iter().any(|d| {
+                    let m = d.monitor;
+                    let b = m.bounds;
+                    p.x >= b.x - 6.
+                        && p.x <= b.right() + 6.
+                        && p.y >= b.bottom() - 12. * m.ratio()
+                        && p.y <= b.bottom() + 6.
+                })
+            });
+            let expanded = self
+                .surfaces
+                .values()
+                .any(|s| s.area.clip.bottom() < s.area.ground.bottom());
+            if near {
+                self.bar_active_until = ms + 320;
+            }
+            let fast = ms < self.bar_active_until;
+            self.next_bar_sample = ms
+                + if fast {
+                    8
+                } else if expanded {
+                    16
+                } else {
+                    45
+                };
+            if ms < self.next_edges {
+                self.edges();
+            }
+        }
         if ms >= self.next_edges {
             self.next_edges = ms + 400;
+            #[cfg(windows)]
+            if !self.fixed() {
+                let reduced = !platform::taskbar_animations();
+                for s in self.surfaces.values_mut() {
+                    s.scene.floor.reduced = reduced;
+                }
+            }
             if self.panel.shown && self.panel.folder_view {
                 self.native.refresh_drop();
             }
@@ -254,6 +300,10 @@ impl Desktop {
         let time = self.now();
         let mut delay = 0.025_f64.min(self.next_watch.saturating_sub(self.ms()) as f64 / 1000.);
         if self.life.suspended.is_empty() && self.screens_ready {
+            #[cfg(windows)]
+            if self.ms() < self.bar_active_until && !self.fixed() && self.store.settings.enabled {
+                delay = delay.min(self.next_bar_sample.saturating_sub(self.ms()) as f64 / 1000.);
+            }
             for s in self.surfaces.values() {
                 if !s.visible || s.recovery.blocked {
                     continue;

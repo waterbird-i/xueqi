@@ -76,6 +76,7 @@ pub struct Scene {
     pub acc: f64,
     pub cursor: Option<Cursor>,
     pub token: Option<u64>,
+    pub(crate) floor: crate::taskbar::FloorMotion,
     pub ledges: Ledges,
     pub fleet: Fleet,
     pub particles: Particles,
@@ -116,6 +117,7 @@ impl Scene {
             acc: 0.,
             cursor: None,
             token: None,
+            floor: Default::default(),
             ledges: Ledges::new(area),
             fleet: Fleet::default(),
             particles: Particles::new(14000, seed),
@@ -574,7 +576,11 @@ impl Scene {
             self.plow_at = 0.;
             self.trigger(Reason::Storm);
         }
+        // Use the stable canvas height for snow capacity. Repeated taskbar
+        // reveals must not trim a deep pile or redistribute snow.
         let gh = area.ground.h;
+        let mut area = area;
+        let rise = self.floor.step(&mut area, dt);
         let base = (gh * 0.08).min(64.);
         self.ledges.sync(
             windows,
@@ -639,6 +645,12 @@ impl Scene {
                 self.departed = true;
             }
         }
+        self.dodo.follow_floor(
+            dt,
+            rise,
+            self.floor.resting_at_bottom(),
+            self.floor.windows && !self.floor.reduced && self.active && !self.leaving,
+        );
         if self.active && self.settings.enabled && self.clearing <= 0. {
             self.tracks
                 .update(&self.ledges, &self.dodo, &self.stroke.swept);
@@ -696,7 +708,9 @@ impl Scene {
     pub(crate) fn idle_period(&self) -> f64 {
         let d = &self.dodo;
         // 脚印和帽子随场景绘制，无需额外唤醒。
-        let quiet = self.clearing <= 0.
+        let quiet = !self.floor.active()
+            && !d.cushioning()
+            && self.clearing <= 0.
             && self.bury <= 0.
             && self.particles.items.is_empty()
             && self.fleet.cars.is_empty()

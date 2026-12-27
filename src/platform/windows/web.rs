@@ -132,7 +132,19 @@ enum Document {
     Local,
     Closed,
 }
-fn register(web: &ICoreWebView2, id: u64, document: Rc<Cell<Document>>) -> WinResult<()> {
+fn register(
+    web: &ICoreWebView2,
+    id: u64,
+    document: Rc<Cell<Document>>,
+    html: &str,
+) -> WinResult<()> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    // Some WebView2 runtimes report the full NavigateToString data URI instead of about:blank.
+    // Match exactly the bytes supplied by the host, never arbitrary data: navigations.
+    let initial = format!(
+        "data:text/html;charset=utf-8;base64,{}",
+        STANDARD.encode(html.as_bytes())
+    );
     unsafe {
         let settings = web.Settings()?;
         settings.SetIsWebMessageEnabled(true)?;
@@ -157,8 +169,9 @@ fn register(web: &ICoreWebView2, id: u64, document: Rc<Cell<Document>>) -> WinRe
                     let mut uri = PWSTR::null();
                     a.Uri(&mut uri)?;
                     let uri = CoTaskMemPWSTR::from(uri).to_string();
-                    // NavigateToString 的顶层 about:blank 只允许一次，且不允许导航到第二张空页。
-                    if uri == "about:blank" && navigation.get() == Document::Pending {
+                    if (uri == "about:blank" || uri == initial)
+                        && navigation.get() == Document::Pending
+                    {
                         navigation.set(Document::Local);
                     } else {
                         a.SetCancel(true)?;
@@ -268,7 +281,7 @@ impl Web {
             }
             let view = controller.CoreWebView2().map_err(error)?;
             let document = Rc::new(Cell::new(Document::Pending));
-            register(&view, id, document.clone()).map_err(error)?;
+            register(&view, id, document.clone(), html).map_err(error)?;
             view.NavigateToString(PCWSTR(wide(html).as_ptr()))
                 .map_err(error)?;
             Ok(Self {

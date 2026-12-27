@@ -356,6 +356,11 @@ impl HitWindow for Native {
         else {
             return ArmResult::Rejected;
         };
+        // During the reveal animation the cached clip can lag behind Explorer.
+        // Never raise a new capture window over the actual tray rectangle.
+        if screen::taskbars().iter().any(|bar| bar.rect.overlaps(r)) {
+            return ArmResult::Rejected;
+        }
         if !host::owned(self.hit, HOT, 0) {
             let Ok(window) = window(HOT, r) else {
                 return ArmResult::Rejected;

@@ -136,6 +136,25 @@ pub(super) fn taskbars() -> Vec<Taskbar> {
     }
     result
 }
+// Explorer can treat a monitor-sized topmost HWND as a fullscreen app even with
+// WS_EX_TRANSPARENT. Shrink the actual HWND, not just its painted pixels.
+// Use a stable inset for auto-hide, never the animated tray rectangle.
+fn canvas_bounds(screen: Rect, work: Rect) -> Rect {
+    let available = screen.intersect(work);
+    const EDGE: f64 = 6.; // physical pixels, including the shell's 2 px reveal strip
+    if screen.w - available.w >= EDGE || screen.h - available.h >= EDGE {
+        return available;
+    }
+    // With auto-hide, rcWork can equal rcMonitor. Keep every possible edge
+    // accessible, including on secondary screens while Explorer is restarting.
+    Rect::edges(
+        screen.x + EDGE,
+        screen.y + EDGE,
+        screen.right() - EDGE,
+        screen.bottom() - EDGE,
+    )
+}
+
 pub(super) fn displays() -> Vec<Display> {
     unsafe extern "system" fn add(handle: HMONITOR, _: HDC, _: *mut RECT, ctx: LPARAM) -> i32 {
         let result = unsafe { &mut *(ctx as *mut Vec<Display>) };
@@ -160,10 +179,13 @@ pub(super) fn displays() -> Vec<Display> {
             return 0;
         }
         let info = i.monitorInfo;
+        // Keep rendering, pointer translation, hit validation and recovery in
+        // the same coordinate space so a health check cannot undo the inset.
+        let canvas = canvas_bounds(rect(info.rcMonitor), rect(info.rcWork));
         let monitor = Monitor {
             id: handle as usize as u64,
-            bounds: rect(info.rcMonitor),
-            work: rect(info.rcWork),
+            bounds: canvas,
+            work: canvas,
             dpi: dpi as f64 / 96.,
             windows: true,
             primary: info.dwFlags & MONITORINFOF_PRIMARY != 0,
@@ -204,7 +226,13 @@ pub(super) fn front_fullscreen(displays: &[Display]) -> bool {
     }
     bounds(hwnd).is_some_and(|r| {
         displays.iter().any(|d| {
-            let b = d.monitor.bounds;
+            // Frost protection must still compare with the physical monitor.
+            let mut info = MONITORINFO::default();
+            info.cbSize = size_of::<MONITORINFO>() as u32;
+            if unsafe { GetMonitorInfoW(d.monitor.id as usize as HMONITOR, &mut info) } == 0 {
+                return false;
+            }
+            let b = rect(info.rcMonitor);
             r.x <= b.x && r.y <= b.y && r.right() >= b.right() && r.bottom() >= b.bottom()
         })
     })
@@ -239,4 +267,28 @@ pub(super) fn tomorrow() -> u64 {
         }
     }
     stamp(file) / 10_000 - 11_644_473_600_000
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn auto_hide_preserves_reveal_strips_and_does_not_resize_on_small_work_changes() {
+        let full = Rect::new(0., 0., 3840., 2160.);
+        let canvas = canvas_bounds(full, full);
+        assert_eq!(canvas, Rect::new(6., 6., 3828., 2148.));
+        assert!(!canvas.overlaps(Rect::new(0., 2158., 3840., 72.)));
+        assert_eq!(canvas_bounds(full, Rect::new(0., 0., 3840., 2158.)), canvas);
+        assert!(canvas.x > 0. && canvas.y > 0. && canvas.right() < full.right());
+    }
+    #[test]
+    fn fixed_taskbar_uses_work_area_on_negative_origin_displays() {
+        let full = Rect::new(-1920., -120., 1920., 1080.);
+        for work in [
+            Rect::new(-1920., -120., 1920., 1020.),
+            Rect::new(-1860., -120., 1860., 1080.),
+        ] {
+            assert_eq!(canvas_bounds(full, work), work);
+        }
+    }
 }

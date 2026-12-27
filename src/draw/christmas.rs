@@ -62,7 +62,7 @@ impl Actors {
             let Some(anchor) = original_brim(frame) else {
                 return;
             };
-            anchor
+            (Point::new(anchor.0.x, anchor.0.y + pose.y), anchor.1)
         } else {
             (pose.local(0., -42.), pose.tilt)
         };

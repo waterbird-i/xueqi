@@ -217,6 +217,8 @@ pub use mac::{Native, scope};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
+pub(crate) use windows::taskbar_animations;
+#[cfg(windows)]
 pub use windows::{Native, scope};
 
 #[cfg(test)]

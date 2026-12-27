@@ -70,6 +70,7 @@ pub struct Companion {
     pub stride: f64,
     pub visible: bool,
     pub events: Events,
+    cushion: motion::Cushion,
     pub reaction: Option<Reaction>,
     pub invitation: Option<u64>,
     pub last_car: Option<u64>,
@@ -102,6 +103,7 @@ impl Default for Companion {
             stride: 0.,
             visible: false,
             events: Events::default(),
+            cushion: Default::default(),
             reaction: None,
             invitation: None,
             last_car: None,
@@ -128,6 +130,7 @@ impl Companion {
         self.character == Character::Bird
     }
     pub fn stop(&mut self, g: &mut Roof) {
+        self.cushion = Default::default();
         self.events.reset();
         self.reset_reaction();
         self.cancel_throw(g);
@@ -485,7 +488,34 @@ impl Companion {
     pub fn ball_radius(&self) -> f64 {
         ((self.held / PI).sqrt() * 1.18).min(7.5)
     }
+    pub(crate) fn follow_floor(&mut self, dt: f64, rise: f64, landed: bool, animated: bool) {
+        if !animated
+            || self.bird()
+            || !self.visible
+            || self.events.perch.is_some()
+            || self.events.grab.is_some()
+            || self.events.air.is_some()
+            || self.jump.is_some()
+            || self.reaction.is_some()
+            || self.busy()
+            || self.walk.is_some_and(|w| w.kind == 2)
+            || self
+                .events
+                .current
+                .is_some_and(|a| a.name != clips::Clip::Idle)
+        {
+            self.cushion = Default::default();
+        } else {
+            self.cushion.advance(dt, rise, landed);
+        }
+    }
+    pub(crate) fn cushioning(&self) -> bool {
+        self.cushion.active()
+    }
     pub fn ink_pose(&self, g: &Roof, t: Option<f64>) -> Pose {
+        self.cushion.apply(self.base_ink_pose(g, t))
+    }
+    fn base_ink_pose(&self, g: &Roof, t: Option<f64>) -> Pose {
         if let Some(a) = self.events.current {
             return Pose {
                 original: Some(a.name.frame(a.elapsed)),

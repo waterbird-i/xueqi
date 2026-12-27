@@ -120,7 +120,8 @@ pub struct Surface {
     pub recovery: Recovery,
 }
 impl Surface {
-    pub fn new(web: u64, display: Display, area: Area, scene: Scene, now: f64) -> Self {
+    pub fn new(web: u64, display: Display, area: Area, mut scene: Scene, now: f64) -> Self {
+        scene.floor.windows = display.monitor.windows;
         Self {
             web,
             owner: Owner {
@@ -152,6 +153,14 @@ impl Surface {
             recovery: Recovery::default(),
             painter: Painter::default(),
         }
+    }
+    pub(crate) fn move_floor(&mut self, area: Area, now: f64) {
+        // Position samples are not display topology changes. Preserve the
+        // epoch, outstanding receipts, ink bounds and current pointer capture.
+        self.area = area;
+        self.scene.floor.pending = true;
+        self.next_tick = self.next_tick.min(now);
+        self.activate(now);
     }
     pub fn invalidate(&mut self, now: f64) {
         self.owner.epoch += 1;
@@ -201,7 +210,12 @@ impl Surface {
             && (!self.visible || actual == Some(expected.monitor.bounds))
     }
     pub fn view(&self, actual: Option<Rect>, cursor: Option<Point>, panel: Option<Rect>) -> View {
-        let m = self.display.monitor;
+        let mut m = self.display.monitor;
+        if m.windows {
+            // While the auto-hide taskbar is expanded, its visible part is
+            // excluded from the snow clip. Exclude it from hit targets too.
+            m.work = m.work.intersect(m.global(self.area.clip));
+        }
         View {
             owner: self.owner,
             monitor: m,
@@ -282,7 +296,7 @@ impl Surface {
             return None;
         }
         self.callbacks += 1;
-        let period = if self.scene.frost_at_rest() {
+        let period = if self.scene.frost_at_rest() && !self.scene.floor.active() {
             1. / crate::frost::FROZEN_FPS
         } else {
             1. / self.display.hz.clamp(15., 300.)

@@ -55,6 +55,60 @@ impl Bag {
         kind
     }
 }
+/// Damped displacement of the torso relative to planted feet, in logical pixels.
+/// Position is positive downward. The analytic step stays stable on missed frames.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Cushion {
+    offset: f64,
+    speed: f64,
+    descent: f64,
+}
+impl Cushion {
+    pub(super) fn advance(&mut self, dt: f64, rise: f64, landed: bool) {
+        // x'' + 38x' + 761x = 0, followed by the measured floor displacement.
+        let (sin, cos) = (20. * dt).sin_cos();
+        let decay = (-19. * dt).exp();
+        let b = (self.speed + 19. * self.offset) / 20.;
+        self.speed = decay * (self.speed * cos - (19. * b + 20. * self.offset) * sin);
+        self.offset = decay * (self.offset * cos + b * sin);
+        if rise > 0. {
+            self.descent = 0.;
+            self.offset += rise * 0.105;
+        } else if rise < 0. {
+            self.descent = (self.descent - rise).min(48.);
+            self.offset += rise * 0.045;
+        }
+        if landed && self.descent > 0. {
+            // One compression when downward support comes to rest, not one per sample.
+            self.speed += self.descent * 2.85;
+            self.descent = 0.;
+        }
+        self.offset = self.offset.clamp(-1.45, 2.85);
+        self.speed = self.speed.clamp(-105., 145.);
+        if self.offset.abs() < 0.012 && self.speed.abs() < 0.4 {
+            self.offset = 0.;
+            self.speed = 0.;
+        }
+    }
+    pub(super) fn active(&self) -> bool {
+        self.offset != 0. || self.speed != 0.
+    }
+    pub(super) fn apply(self, mut pose: Pose) -> Pose {
+        if !self.active() {
+            return pose;
+        }
+        let bend = self.offset / SCALE;
+        pose.y += bend;
+        if pose.original.is_none() {
+            pose.squish += bend * 0.004;
+            pose.tip_y += bend * 0.27;
+            for f in &mut pose.feet {
+                f.knee += f.side * bend.max(0.) * 0.76;
+            }
+        }
+        pose
+    }
+}
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct Foot {
     pub side: f64,

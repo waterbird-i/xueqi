@@ -51,6 +51,18 @@ const CLASS: &str = "XueqiRustDesktopWindow";
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
+pub(crate) fn taskbar_animations() -> bool {
+    let mut enabled = 1i32;
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            (&mut enabled as *mut i32).cast(),
+            0,
+        )
+    };
+    ok == 0 || enabled != 0
+}
 pub fn scope<T>(run: impl FnOnce() -> T) -> T {
     run()
 }
@@ -306,7 +318,21 @@ impl Native {
         self.bars = screen::taskbars();
     }
     pub fn area(&self, m: Monitor) -> Area {
-        m.area(Ok(None), &self.bars)
+        let mut a = m.area(Ok(None), &self.bars);
+        // Even the first thin sliver of an animating bottom tray matters.
+        for bar in self.bars.iter().filter(|b| b.topmost) {
+            let r = m.local(bar.rect);
+            if r.w >= a.w * 0.5
+                && r.x < a.w
+                && r.right() > 0.
+                && r.bottom() >= a.h - 0.5
+                && r.y > a.h * 0.5
+                && r.y < a.clip.bottom()
+            {
+                a.clip.h = r.y - a.clip.y;
+            }
+        }
+        a
     }
     pub fn left_pressed(&self) -> bool {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};

@@ -222,6 +222,29 @@ function inkBounds(g) {
     top: top * k - INK_TILE.baseline, bottom: bottom * k - INK_TILE.baseline };
 }
 
+// The four idle frames share their leg anchors. Keep the original expression
+// and planted shoes, drawing the knees between those anchors at the new height.
+function idleCushion(g, pose) {
+  const frame = originalCanvas(pose.original);
+  const y = -pose.original.baseline;
+  const dy = pose.y;
+  g.save();
+  g.translate(0, y);
+  g.lineCap = 'round';
+  for (const rim of [true, false]) {
+    for (const side of [-1, 1]) {
+      const leg = new Path2D();
+      const x = side * 10.5;
+      leg.moveTo(x, 131 + dy);
+      leg.quadraticCurveTo(x + side * Math.max(0, dy) * .85, 144 + dy * .5, x, 154);
+      line(g, leg, rim ? palette.paper : palette.ink, rim ? 23 : 19);
+      if (!rim) line(g, leg, palette.paper, 5);
+    }
+  }
+  g.drawImage(frame, 0, 148, 204, 56, -102, 148, 204, 56);
+  g.drawImage(frame, 0, 0, 204, 138, -102, dy, 204, 138);
+  g.restore();
+}
 export function inkTilePainter() {
   const { x, y, size, baseline } = INK_TILE;
   const levels = [0, 1, 2, 3].map((i) => {
@@ -232,7 +255,9 @@ export function inkTilePainter() {
   let last, bounds;
   return (gl, pose) => {
     // 待机只在眨眼或脚下雪面变化时重绘，细小坡差按四分之一设计像素合并。
-    const key = pose.original ? pose.original.name + pose.original.index : (pose.clock == null ? [pose.blink, ...pose.feet.map((f) => Math.round(f.y * 4))].join() : null);
+    const bodyY = Math.round(pose.y * 4);
+    const key = pose.original ? [pose.original.name, pose.original.index, bodyY].join() :
+      (pose.clock == null ? [pose.blink, bodyY, ...pose.feet.map((f) => Math.round(f.y * 4))].join() : null);
     if (key != null && key === last) return bounds;
     last = key;
     for (const [i, g] of levels.entries()) {
@@ -241,7 +266,8 @@ export function inkTilePainter() {
       if (i === 0) {
         g.save();
         g.translate(size / 2, baseline);
-        if (pose.original) g.drawImage(originalCanvas(pose.original), -102, -pose.original.baseline);
+        if (pose.original?.name === 'idle' && bodyY) idleCushion(g, pose);
+        else if (pose.original) g.drawImage(originalCanvas(pose.original), -102, -pose.original.baseline);
         else drawInk(g, pose);
         g.restore();
       } else g.drawImage(levels[i - 1].canvas, 0, 0, n, n);

@@ -50,6 +50,10 @@ pub struct Desktop {
     origin: Instant,
     next_watch: u64,
     next_edges: u64,
+    #[cfg(windows)]
+    next_bar_sample: u64,
+    #[cfg(windows)]
+    bar_active_until: u64,
     next_displays: u64,
     next_idle: u64,
     next_protection: u64,
@@ -100,6 +104,10 @@ impl Desktop {
             origin,
             next_watch: 0,
             next_edges: 0,
+            #[cfg(windows)]
+            next_bar_sample: 0,
+            #[cfg(windows)]
+            bar_active_until: 0,
             next_displays: 0,
             next_idle: 0,
             next_protection: 0,
@@ -341,6 +349,24 @@ impl Desktop {
             let m = d.monitor;
             let a = self.native.area(m);
             if self.surfaces.get(&m.id).is_some_and(|s| s.area != a) {
+                #[cfg(windows)]
+                if let Some(s) = self.surfaces.get_mut(&m.id) {
+                    let mut previous = s.area;
+                    previous.clip.h = a.clip.h;
+                    if previous == a {
+                        s.move_floor(a, now);
+                        // Retract stale hover targets immediately, but don't cancel a drag.
+                        if self.gate.lease.is_some_and(|l| {
+                            l.key.owner.screen == m.id
+                                && l.since.is_none()
+                                && !m.global(a.clip).covers(l.rect)
+                        }) {
+                            self.clear_screen_hit(m.id);
+                        }
+                        self.bar_active_until = (now * 1000.) as u64 + 320;
+                        continue;
+                    }
+                }
                 self.clear_screen_hit(m.id);
                 if let Some(s) = self.surfaces.get_mut(&m.id) {
                     s.invalidate(now);
