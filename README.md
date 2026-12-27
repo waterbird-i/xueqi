@@ -68,20 +68,20 @@
 
 ## 下载和安装
 
-[雪栖 v0.3.4](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.4) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/SHA256SUMS)
+[雪栖 v0.3.5](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.5) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/SHA256SUMS)
 
 | 设备 | 下载 |
 | --- | --- |
-| macOS · Apple 芯片 | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-x64.zip) |
-| Windows x64 | [安装版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-Windows-x64-Setup.exe) · [便携版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-Windows-x64-Portable.exe) |
+| macOS · Apple 芯片 | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-x64.zip) |
+| Windows x64 | [安装版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-Windows-x64-Setup.exe) · [便携版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-Windows-x64-Portable.exe) |
 
 - **macOS 13 或以上** — 打开 DMG，将其中的应用拖到「应用程序」，双击打开。也可解压 ZIP 后打开其中的应用。
 - **Windows x64** — 安装版仅为当前用户安装。便携版可直接运行。需要 WebView2 Runtime 和可用的 WebGL 2。
 
 雪栖会保存偏好，Windows 便携版也会写入用户配置。开启「登录时启动」会修改系统登录项。
 
-macOS 版仅有临时签名，未经 Apple 公证。本地 Gatekeeper 评估未通过，从网络下载后可能被系统拦截。已在 Apple 芯片 Mac 本地验证启动、退出、重开。Intel 和 Windows 只核过构建和包内容，未做对应真机验证。Windows 包无发布者签名。
+macOS 版使用临时签名，未经 Apple 公证，下载后可能被系统拦截。Windows 版没有发布者签名。此版本已检查安装包，尚未在各目标设备上完成安装和启动测试。
 
 <details>
 <summary>自动更新与手动检查</summary>

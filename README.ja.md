@@ -68,20 +68,20 @@ macOS と Windows のデスクトップに雪が降ります。ウインドウ�
 
 ## ダウンロードとインストール
 
-[雪栖 v0.3.4](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.4) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/SHA256SUMS)
+[雪栖 v0.3.5](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.5) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/SHA256SUMS)
 
 | 環境 | ダウンロード |
 | --- | --- |
-| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-macOS-x64.zip) |
-| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.4/Xueqi-0.3.4-Windows-x64-Portable.exe) |
+| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-macOS-x64.zip) |
+| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.5/Xueqi-0.3.5-Windows-x64-Portable.exe) |
 
 - **macOS 13 以降** — Apple シリコンは `macOS-arm64`、Intel は `macOS-x64` を選びます。DMG を開き、中のアプリを「アプリケーション」にドラッグしてダブルクリックします。ZIP を展開して中のアプリを開くこともできます。
 - **Windows x64** — ユーザーごとにインストールする場合は `Setup`、インストールせずに起動する場合は `Portable` を選びます。WebView2 Runtime と WebGL 2 が必要です。ポータブル版でも設定が保存されることがあります。
 
 「登录时启动」を有効にすると、システムのログイン項目が変わります。
 
-macOS 版はアドホック署名のみで、Apple の公証を受けていません。ローカルでの Gatekeeper の評価は不合格でした。ダウンロードしたアプリがブロックされることがあります。Apple シリコン搭載 Mac で起動、終了、再起動を確認しました。Intel と Windows はビルドとパッケージ内容のみ確認済みです。Windows 版に発行元の署名はありません。
+macOS 版はアドホック署名のみで、Apple の公証を受けていないため、ダウンロード後にブロックされることがあります。Windows 版に発行元の署名はありません。パッケージは確認済みですが、各対象デバイスでのインストールと起動の検証は完了していません。
 
 <details>
 <summary>自動アップデートと手動での確認</summary>
