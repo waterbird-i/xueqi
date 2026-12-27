@@ -1,6 +1,8 @@
 //! 图鉴使用独立的小雪面、随机流和动作对象。这里只编排展示，接触、投球和姿势与桌面共用。
 use crate::{
-    companion::{Character, Companion, clips::Clip, motion::SCALE, reaction::ReactionKind},
+    companion::{
+        Character, Companion, clips::Clip, idle::Idle, motion::SCALE, reaction::ReactionKind,
+    },
     draw::Actors,
     geometry::{Area, Point},
     particles::Particles,
@@ -16,6 +18,7 @@ use std::f64::consts::PI;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Original(Clip),
+    Gesture(Idle),
     Walk(usize),
     Play(usize),
     Dodge,
@@ -54,14 +57,23 @@ const fn page(
         end,
     }
 }
-pub const DODO: [Entry; 14] = [
+const fn gesture(
+    id: &'static str,
+    title: &'static str,
+    text: &'static str,
+    idle: Idle,
+    still: f64,
+) -> Entry {
+    page(id, title, text, Gesture(idle), still, idle.duration())
+}
+pub const DODO: [Entry; 23] = [
     page(
         "idle",
         "待机中~",
         "歇脚时，偶尔对你眨眨眼。",
         Original(Clip::Idle),
         0.6,
-        4.25,
+        Idle::Blink.duration(),
     ),
     page(
         "appear",
@@ -94,6 +106,69 @@ pub const DODO: [Entry; 14] = [
         Original(Clip::Exit),
         0.32,
         0.92,
+    ),
+    gesture(
+        "peek",
+        "左顾右盼",
+        "先瞄一眼这边，再歪头看看那边。",
+        Idle::Peek,
+        0.84,
+    ),
+    gesture(
+        "listen",
+        "收信号",
+        "天线转一转，咦，听到了！",
+        Idle::Listen,
+        2.05,
+    ),
+    gesture(
+        "stretch",
+        "伸懒腰",
+        "蹲一蹲，眯着眼睛伸个懒腰。",
+        Idle::Stretch,
+        1.5,
+    ),
+    gesture(
+        "doze",
+        "打瞌睡",
+        "脑袋点了两下，差点就睡着了。",
+        Idle::Doze,
+        2.5,
+    ),
+    gesture(
+        "tap",
+        "点点脚",
+        "低头看看鞋尖，轻轻敲两下。",
+        Idle::Tap,
+        0.87,
+    ),
+    gesture(
+        "idle_hum",
+        "哼小调",
+        "闭上眼睛，跟着小调左右摇摆。",
+        Idle::Hum,
+        1.88,
+    ),
+    gesture(
+        "sneeze",
+        "打喷嚏",
+        "鼻子痒痒的，忍一下……阿嚏！",
+        Idle::Sneeze,
+        1.71,
+    ),
+    gesture(
+        "spin",
+        "原地转圈",
+        "蹬蹬小脚转一圈，差点没刹住。",
+        Idle::Spin,
+        0.94,
+    ),
+    gesture(
+        "snowflake",
+        "玩雪花",
+        "接住一片雪花，用天线把它弹起来。",
+        Idle::Snow,
+        0.6,
     ),
     page("step", "小步走", "脚尖轻抬，稳稳落脚。", Walk(0), 0.17, 2.),
     page("hum", "哼歌走", "迈大步，跟着拍子点头。", Walk(1), 0.29, 2.),
@@ -190,6 +265,7 @@ impl Entry {
     pub fn info(self) -> Value {
         let (origin, group) = match self.kind {
             Original(_) => ("dodo 原作", "original"),
+            Gesture(_) => ("待机动作", "idle"),
             Walk(i) => (["走路 · A", "走路 · B", "走路 · C"][i], "walk"),
             Play(i) => (["玩雪 · A", "玩雪 · B", "玩雪 · C"][i], "play"),
             Dodge | Ball | Celebrate => ("雪地奇遇", "encounter"),
@@ -317,6 +393,10 @@ impl Preview {
             d.lx = 64.;
             d.goal = d.lx;
             match entry.kind {
+                Gesture(idle) => {
+                    d.originals = true;
+                    d.events.play_idle(idle);
+                }
                 Walk(kind) => {
                     d.fixed_walk = Some(kind);
                     d.goal += crate::companion::motion::Walk::distance(
@@ -437,6 +517,8 @@ impl Preview {
                 84.
             } else {
                 match k {
+                    Gesture(Idle::Snow) => 84.,
+                    Gesture(_) => 76.,
                     Play(_) => 91.,
                     Walk(_) => 96.,
                     _ => 72.,

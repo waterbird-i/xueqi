@@ -24,6 +24,7 @@ impl Slice {
         }
     }
 }
+const POSE_LEN: usize = 38;
 #[repr(C)]
 struct Draw {
     epoch: u64,
@@ -40,7 +41,7 @@ struct Draw {
     piles: Slice,
     ranges: Slice,
     sprites: [Slice; 4],
-    pose: [f64; 32],
+    pose: [f64; POSE_LEN],
     original: Slice,
     contact_sheet: Slice,
     contact: usize,
@@ -167,8 +168,8 @@ const SHEETS: [&[u8]; 5] = [
     include_bytes!("../../assets/frames/fall.png"),
     include_bytes!("../../assets/frames/exit.png"),
 ];
-fn pose(p: Option<Pose>) -> ([f64; 32], Slice) {
-    let mut data = [0.; 32];
+fn pose(p: Option<Pose>) -> ([f64; POSE_LEN], Slice) {
+    let mut data = [0.; POSE_LEN];
     let Some(p) = p else {
         return (data, Slice::default());
     };
@@ -196,8 +197,13 @@ fn pose(p: Option<Pose>) -> ([f64; 32], Slice) {
         p.bang,
         p.stars,
     ]);
-    for (slot, f) in data[18..].chunks_exact_mut(7).zip(p.feet) {
+    for (slot, f) in data[18..32].chunks_exact_mut(7).zip(p.feet) {
         slot.copy_from_slice(&[f.side, f.x, f.y, f.width, f.angle, f.knee, f.toe_shift]);
+    }
+    data[32] = p.yaw.unwrap_or_default();
+    data[33] = p.puff.unwrap_or(-1.);
+    if let Some(f) = p.flake {
+        data[34..].copy_from_slice(&[f.x, f.y, f.angle, f.size]);
     }
     (data, Slice::default())
 }

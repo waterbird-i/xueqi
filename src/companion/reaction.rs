@@ -432,7 +432,7 @@ impl Companion {
         self.invitation = None;
     }
     fn start_reaction(&mut self, g: &Roof, dir: f64, kind: ReactionKind) {
-        let from = (self.walk.is_some() || self.reaction.is_some())
+        let from = (self.walk.is_some() || self.reaction.is_some() || self.events.gesturing())
             .then(|| (self.ink_pose(g, self.throw_time), self.dir));
         self.events.reset();
         self.walking = false;

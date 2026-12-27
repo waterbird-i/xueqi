@@ -273,17 +273,18 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.18); box-sha
 #actions button:hover { background: var(--card-hi); }
 #actions button:hover :is(canvas, img) { transform: translateY(-2px) rotate(-4deg); }
 #actions button.on { box-shadow: inset 0 0 0 1.5px #f7cf6d; background: #f7cf6d19; color: #ffe099; }
-/* 原作五格一行，走路、玩雪和雪地奇遇各自一行。保留渡渡鸟的四格版式。 */
-[data-view="book"]:has(.ink-actions) .folio { height: 148px; margin-top: 7px; }
+/* 原作占首行，其下按列排列三组待机、走路、玩雪、奇遇。 */
+[data-view="book"]:has(.ink-actions) { padding-block: 8px; }
+[data-view="book"]:has(.ink-actions) .folio { height: 144px; margin-top: 7px; }
 [data-view="book"]:has(.ink-actions) .book-heading { margin-block: 8px 5px; }
 [data-view="book"]:has(.ink-actions) .book-footer { margin-top: 8px; }
-#actions.ink-actions { grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px; }
-#actions.ink-actions button { grid-column: span 3; height: 52px; border-radius: 10px; font-size: 11px; }
-#actions.ink-actions :is(canvas, img) { width: 36px; height: 36px; }
-#actions.ink-actions [data-group] {
-  grid-column: span 5; display: flex; justify-content: center; gap: 3px; height: 41px; font-size: 11.5px;
+#actions.ink-actions {
+  grid-template-columns: repeat(30, minmax(0, 1fr)); grid-template-rows: repeat(4, 1fr);
+  grid-auto-flow: column dense; gap: 4px;
 }
-#actions.ink-actions [data-group] canvas { width: 40px; height: 40px; }
+#actions.ink-actions [data-group="original"] { grid-row: 1; grid-column: span 6; }
+#actions.ink-actions button { grid-column: span 5; height: 48px; border-radius: 10px; font-size: 11px; line-height: 13px; }
+#actions.ink-actions :is(canvas, img) { width: 33px; height: 33px; }
 .book-footer { margin-top: 12px; }
 .book-footer .toggle { color: var(--muted); font-size: 12px; gap: 8px; }
 #book-throw {

@@ -1,5 +1,6 @@
 pub mod clips;
 pub mod events;
+pub mod idle;
 pub mod jump;
 pub mod motion;
 mod perch;
@@ -14,6 +15,7 @@ use crate::{
     snow::{CELL, Ledges, Roof},
 };
 use events::Events;
+use idle::Idle;
 use jump::Jump;
 use motion::{Bag, Pose, RELEASE, SCALE, Walk, ramp};
 use reaction::Reaction;
@@ -86,6 +88,7 @@ pub struct Companion {
     pub shot: Option<Shot>,
     walks: Bag,
     plays: Bag,
+    idles: motion::ShuffleBag<{ Idle::ALL.len() }>,
     pub fixed_walk: Option<usize>,
     pub fixed_play: Option<usize>,
     pub originals: bool,
@@ -119,6 +122,7 @@ impl Default for Companion {
             shot: None,
             walks: Bag::default(),
             plays: Bag::default(),
+            idles: Default::default(),
             fixed_walk: None,
             fixed_play: None,
             originals: true,
@@ -163,7 +167,7 @@ impl Companion {
         if let Some(p) = self.events.perch {
             return p.y;
         }
-        if self.events.current.is_some() {
+        if self.events.current.is_some() && !self.events.gesturing() {
             return self.events.air.map_or_else(|| g.crust(self.lx), |a| a.y);
         }
         if let Some(y) = self
@@ -517,11 +521,19 @@ impl Companion {
     }
     fn base_ink_pose(&self, g: &Roof, t: Option<f64>) -> Pose {
         if let Some(a) = self.events.current {
-            return Pose {
-                original: Some(a.name.frame(a.elapsed)),
-                shadow_y: self.y(g),
-                ..Pose::idle(0.)
+            let mut pose = if a.name == clips::Clip::Idle {
+                self.events.idle.pose(a.elapsed)
+            } else {
+                Pose {
+                    original: Some(a.name.frame(a.elapsed)),
+                    ..Pose::idle(0.)
+                }
             };
+            if pose.original.is_none() && self.events.perch.is_none() {
+                return pose.grounded(g, self.lx, self.dir, self.y(g));
+            }
+            pose.shadow_y = self.y(g);
+            return pose;
         }
         if let Some(p) = self.events.perch {
             return Pose {

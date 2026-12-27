@@ -18,7 +18,7 @@ static void dot(G g,double x,double y,double w,double h,int c,double angle) {
     CGContextRestoreGState(g);
 }
 // 仅消费下方内置常量的绝对坐标，不接受外部路径。
-static void path(G g,const char *s,int fill,int line,double width) {
+static void tracePath(G g,const char *s) {
     CGContextBeginPath(g);
     while (*s) {
         char op=*s++;
@@ -35,6 +35,9 @@ static void path(G g,const char *s,int fill,int line,double width) {
             case 'Q': CGContextAddQuadCurveToPoint(g,a[0],a[1],a[2],a[3]); break;
         }
     }
+}
+static void path(G g,const char *s,int fill,int line,double width) {
+    tracePath(g,s);
     if (fill && line) {
         CGPathRef outline=CGContextCopyPath(g);
         color(g,fill); CGContextFillPath(g); CGContextAddPath(g,outline); CGPathRelease(outline);
@@ -54,14 +57,36 @@ static void face(G g,const double *p,BOOL rim) {
     const char *left="M44 68 C26 68 11 106 40 104 C56 103 61 67 44 68Z";
     const char *right="M155 67 C185 64 184 99 157 101 C140 102 140 69 155 67Z";
     const char *head="M92 37 C134 33 157 53 157 84 C157 114 127 136 96 136 C65 136 39 122 40 90 C41 61 60 40 92 37Z";
+    double turn=p[32],front=cos(turn),side=sin(turn);
+    CGContextSaveGState(g);
+    if (turn) {
+        CGContextTranslateCTM(g,96,0);
+        CGContextScaleCTM(g,.35+.65*fabs(front),1);
+        CGContextTranslateCTM(g,-96,0);
+    }
     path(g,left,rim?Paper:Ink,rim?Paper:0,4);
     path(g,right,rim?Paper:Ink,rim?Paper:0,4);
+    if (!rim) path(g,"M43 77 C35 78 28 96 39 95 C45 95 49 76 43 77Z M157 76 C172 75 166 91 157 91 C151 91 151 77 157 76Z",Paper,0,0);
+    CGContextRestoreGState(g);
     if (rim) { path(g,head,Paper,Paper,4); CGContextRestoreGState(g); return; }
-    path(g,"M43 77 C35 78 28 96 39 95 C45 95 49 76 43 77Z M157 76 C172 75 166 91 157 91 C151 91 151 77 157 76Z",Paper,0,0);
     path(g,head,Ink,0,0);
-    path(g,"M50 90 C51 62 70 44 96 46 C127 48 145 61 145 84 C145 108 117 126 94 126 C66 126 49 113 50 90Z",Paper,0,0);
+    const char *inside="M50 90 C51 62 70 44 96 46 C127 48 145 61 145 84 C145 108 117 126 94 126 C66 126 49 113 50 90Z";
+    path(g,inside,Paper,0,0);
+    if (turn) {
+        double earX=96-((side>0)-(side<0))*(12+55*fabs(front)),width=12*side*side;
+        dot(g,earX,86,width,16,Ink,0);
+        dot(g,earX,86,width*.44,8,Paper,0);
+        if (front<=.02) { CGContextRestoreGState(g); return; }
+        tracePath(g,inside); CGContextClip(g);
+        CGContextTranslateCTM(g,96+47*side,0);
+        CGContextScaleCTM(g,front,1);
+        CGContextTranslateCTM(g,-96,0);
+    }
     CGContextTranslateCTM(g,p[5],p[6]);
-    if (p[14]) {
+    if (p[33]>=0) {
+        path(g,"M70 68 L84 75 L70 81 M122 68 L108 75 L122 81",0,Ink,5);
+        dot(g,102,100,10,8,Ink,0);
+    } else if (p[14]) {
         path(g,"M70 74 Q77 67 85 73 M107 72 Q114 65 121 71",0,Ink,5.7);
         path(g,"M85 95 Q107 111 124 84",0,Ink,7.8);
     } else if (p[15]) {
@@ -119,6 +144,32 @@ static void handDrawn(G g,const double *p) {
     for (int rim=1;rim>=0;rim--) {
         limb(g,p,p+18,rim); limb(g,p,p+25,rim); face(g,p,rim);
     }
+    if (p[33]>=0) {
+        double u=p[33];
+        CGContextSaveGState(g); CGContextTranslateCTM(g,43+46*u,-61+30*u);
+        CGContextRotateCTM(g,.43); CGContextSetAlpha(g,sin(M_PI*u));
+        const char *gust="M4 -6 L20 -15 M10 0 L30 0 M4 6 L20 15";
+        path(g,gust,0,Paper,8); path(g,gust,0,Print,4);
+        CGContextRestoreGState(g);
+    }
+    if (p[32]) {
+        CGContextSaveGState(g); CGContextSetAlpha(g,fabs(sin(p[32])));
+        const char *trail="M-64 -44 C-105 -30 -48 -15 37 -27 M50 -52 Q110 -49 63 -33";
+        path(g,trail,0,Paper,6); path(g,trail,0,Print,3);
+        CGContextRestoreGState(g);
+    }
+    if (p[37]>0) {
+        CGContextSaveGState(g); CGContextTranslateCTM(g,p[34],p[35]);
+        CGContextRotateCTM(g,p[36]); CGContextScaleCTM(g,p[37],p[37]);
+        const char *branch="M0 0 V-14 M-5 -10 L0 -6 L5 -10";
+        for (int rim=1;rim>=0;rim--) {
+            for (int i=0;i<6;i++) {
+                path(g,branch,0,rim?Paper:0x388ac7,rim?6:3);
+                CGContextRotateCTM(g,M_PI/3);
+            }
+        }
+        CGContextRestoreGState(g);
+    }
     if (p[16]>0) {
         CGContextSaveGState(g); CGContextTranslateCTM(g,-91,-157-11*p[16]);
         CGContextRotateCTM(g,-.29); CGContextScaleCTM(g,p[16],p[16]);
@@ -170,7 +221,7 @@ void xq_ink_bounds(const uint8_t *rgba, double *bounds) {
 @implementation XQInk {
     CGImageRef _sheet;
     const void *_source;
-    double _last[32],_bounds[4];
+    double _last[XQPoseLength],_bounds[4];
 }
 - (void)dealloc {
     if (_sheet) CGImageRelease(_sheet);

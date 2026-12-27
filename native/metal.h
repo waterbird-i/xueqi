@@ -3,11 +3,12 @@
 #import <QuartzCore/QuartzCore.h>
 
 typedef struct { const void *data; size_t len; } XQSlice;
+enum { XQPoseLength = 38 };
 typedef struct {
     uint64_t epoch,seq;
     double w,h,dpr,time,clip[4],dock[4],radius,frost[4];
     XQSlice occlusion,piles,ranges,sprites[4];
-    double pose[32];
+    double pose[XQPoseLength];
     XQSlice original,contactSheet;
     size_t contact;
     bool contactAppear;

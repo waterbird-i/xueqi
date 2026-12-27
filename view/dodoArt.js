@@ -58,17 +58,43 @@ function face(g, p, rim) {
     'M155 67 C185 64 184 99 157 101 C140 102 140 69 155 67Z',
   ];
   const head = 'M92 37 C134 33 157 53 157 84 C157 114 127 136 96 136 C65 136 39 122 40 90 C41 61 60 40 92 37Z';
+  const turn = p.yaw || 0, front = Math.cos(turn), side = Math.sin(turn);
+  g.save();
+  if (turn) {
+    g.translate(96, 0);
+    g.scale(0.35 + 0.65 * Math.abs(front), 1);
+    g.translate(-96, 0);
+  }
   if (rim) {
-    for (const path of [...ears, head]) shape(g, path, paper, paper, 4);
+    for (const path of ears) shape(g, path, paper, paper, 4);
+    g.restore();
+    shape(g, head, paper, paper, 4);
     g.restore();
     return;
   }
   for (const path of ears) shape(g, path, ink);
   shape(g, 'M43 77 C35 78 28 96 39 95 C45 95 49 76 43 77Z M157 76 C172 75 166 91 157 91 C151 91 151 77 157 76Z', paper);
+  g.restore();
   shape(g, head, ink);
-  shape(g, 'M50 90 C51 62 70 44 96 46 C127 48 145 61 145 84 C145 108 117 126 94 126 C66 126 49 113 50 90Z', paper);
+  const inside = 'M50 90 C51 62 70 44 96 46 C127 48 145 61 145 84 C145 108 117 126 94 126 C66 126 49 113 50 90Z';
+  shape(g, inside, paper);
+  if (turn) {
+    // 近侧耳朵绕过轮廓，五官投影到脸的正面，转到背面时完全遮住。
+    const earX = 96 - Math.sign(side) * (12 + 55 * Math.abs(front));
+    const width = 12 * side ** 2;
+    dot(g, earX, 86, width, 16, ink);
+    dot(g, earX, 86, width * 0.44, 8, paper);
+    if (front <= 0.02) { g.restore(); return; }
+    g.clip(inkPaths.get(inside));
+    g.translate(96 + 47 * side, 0);
+    g.scale(front, 1);
+    g.translate(-96, 0);
+  }
   g.translate(p.look, p.down || 0);
-  if (p.proud) {
+  if (p.puff != null) {
+    shape(g, 'M70 68 L84 75 L70 81 M122 68 L108 75 L122 81', null, ink, 5);
+    dot(g, 102, 100, 10, 8, ink);
+  } else if (p.proud) {
     shape(g, 'M70 74 Q77 67 85 73 M107 72 Q114 65 121 71', null, ink, 5.7);
     shape(g, 'M85 95 Q107 111 124 84', null, ink, 7.8);
   } else if (p.startle) {
@@ -154,6 +180,40 @@ export function drawInk(g, p) {
     face(g, p, rim);
   }
   const t = p.clock;
+  if (p.puff != null) {
+    const u = p.puff;
+    g.save();
+    g.translate(43 + 46 * u, -61 + 30 * u);
+    g.rotate(0.43);
+    g.globalAlpha = wave(u);
+    const gust = 'M4 -6 L20 -15 M10 0 L30 0 M4 6 L20 15';
+    shape(g, gust, null, palette.paper, 8);
+    shape(g, gust, null, palette.print, 4);
+    g.restore();
+  }
+  if (p.yaw != null) {
+    g.save();
+    g.globalAlpha = Math.abs(Math.sin(p.yaw));
+    const trail = 'M-64 -44 C-105 -30 -48 -15 37 -27 M50 -52 Q110 -49 63 -33';
+    shape(g, trail, null, palette.paper, 6);
+    shape(g, trail, null, palette.print, 3);
+    g.restore();
+  }
+  if (p.flake) {
+    const { x, y, angle, size } = p.flake;
+    g.save();
+    g.translate(x, y);
+    g.rotate(angle);
+    g.scale(size, size);
+    const branch = 'M0 0 V-14 M-5 -10 L0 -6 L5 -10';
+    for (const rim of [true, false]) {
+      for (let i = 0; i < 6; i++) {
+        shape(g, branch, null, rim ? palette.paper : '#388ac7', rim ? 6 : 3);
+        g.rotate(TAU / 6);
+      }
+    }
+    g.restore();
+  }
   if (p.bang > 0) {
     g.save();
     g.translate(-91, -157 - 11 * p.bang);

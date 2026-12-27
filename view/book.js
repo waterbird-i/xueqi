@@ -150,8 +150,8 @@ export function compendium() {
     for (const entry of entries) {
       const button = document.createElement('button');
       button.dataset.action = entry.id;
-      if (['walk', 'play', 'encounter'].includes(entry.group)) button.dataset.group = entry.group;
-      if (entry.group === 'walk' || entry.group === 'play') {
+      if (!bird) button.dataset.group = entry.group;
+      if (['idle', 'walk', 'play'].includes(entry.group)) {
         button.setAttribute('aria-label', entry.origin.replace(' · ', ' ') + ' ' + entry.title);
       }
       const icon = document.createElement(entry.file ? 'img' : 'canvas');

@@ -300,7 +300,7 @@ fn previews_have_private_randomness_snow_and_turns_with_reduced_motion() {
     panel.mounted = true;
     panel.show(true, 100);
     let mut rev = 1u64;
-    assert_eq!(preview::entries(Character::Dodo).len(), 14);
+    assert_eq!(preview::entries(Character::Dodo).len(), 23);
     assert_eq!(preview::entries(Character::Bird).len(), 4);
     for character in [Character::Dodo, Character::Bird] {
         store.settings.dodo_character = character;

@@ -1,6 +1,7 @@
 use super::{
     Companion,
     clips::{Action, Clip},
+    idle::Idle,
     jump::{drag_floor, safe_foot},
     motion::{SCALE, unit},
 };
@@ -40,6 +41,7 @@ pub struct Events {
     pub perch: Option<super::perch::Perch>,
     pub air: Option<Air>,
     pub current: Option<Action>,
+    pub idle: Idle,
     pub finished: bool,
     pub idle_at: Option<f64>,
     pub ink: Option<Ink>,
@@ -50,12 +52,21 @@ impl Events {
         self.perch = None;
         self.air = None;
         self.current = None;
+        self.idle = Idle::Blink;
         self.finished = false;
         self.idle_at = None;
     }
     pub fn play(&mut self, name: Clip) {
         self.current = Some(Action { name, elapsed: 0. });
+        self.idle = Idle::Blink;
         self.idle_at = None;
+    }
+    pub(crate) fn play_idle(&mut self, idle: Idle) {
+        self.play(Clip::Idle);
+        self.idle = idle;
+    }
+    pub(super) fn gesturing(&self) -> bool {
+        self.idle != Idle::Blink && self.current.is_some_and(|a| a.name == Clip::Idle)
     }
     pub fn locked(&self) -> bool {
         self.grab.is_some()
@@ -173,7 +184,12 @@ impl Companion {
             if clip == Clip::Drag {
                 a.elapsed %= clip.duration();
             }
-            if a.elapsed >= clip.duration() {
+            let duration = if clip == Clip::Idle && self.events.idle != Idle::Blink {
+                self.events.idle.duration()
+            } else {
+                clip.duration()
+            };
+            if a.elapsed >= duration {
                 self.events.current = None;
                 if clip == Clip::Exit {
                     self.events.finished = true;
@@ -200,7 +216,7 @@ impl Companion {
                 .idle_at
                 .get_or_insert_with(|| self.time + 1.5 + 3.5 * rng.unit());
             if self.time >= idle {
-                self.events.play(Clip::Idle);
+                self.events.play_idle(Idle::ALL[self.idles.pick(rng)]);
             }
         }
         self.events.perch.is_some()

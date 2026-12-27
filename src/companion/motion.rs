@@ -24,24 +24,26 @@ pub fn wave(n: f64) -> f64 {
 fn modulo(x: f64, n: f64) -> f64 {
     ((x % n) + n) % n
 }
-fn window(t: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
+pub(super) fn window(t: f64, a: f64, b: f64, c: f64, d: f64) -> f64 {
     ramp(t, a, b) - ramp(t, c, d)
 }
 #[derive(Clone, Debug, Default)]
-pub struct Bag {
+pub struct ShuffleBag<const N: usize> {
     items: Vec<usize>,
     last: Option<usize>,
 }
-impl Bag {
+pub type Bag = ShuffleBag<3>;
+impl<const N: usize> ShuffleBag<N> {
     pub fn pick(&mut self, rng: &mut Random) -> usize {
+        const { assert!(N >= 2) };
         if self.items.is_empty() {
-            self.items.extend([0, 1, 2]);
+            self.items.extend(0..N);
             if let Some(i) = self.last {
-                self.items.swap(i, 2);
+                self.items.swap(i, N - 1);
             }
         }
-        let count = if self.items.len() == 3 && self.last.is_some() {
-            2
+        let count = if self.items.len() == N && self.last.is_some() {
+            N - 1
         } else {
             self.items.len()
         };
@@ -99,6 +101,9 @@ impl Cushion {
         }
         let bend = self.offset / SCALE;
         pose.y += bend;
+        if let Some(flake) = &mut pose.flake {
+            flake.y += bend;
+        }
         if pose.original.is_none() {
             pose.squish += bend * 0.004;
             pose.tip_y += bend * 0.27;
@@ -161,6 +166,12 @@ pub struct Pose {
     pub bang: f64,
     pub stars: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub yaw: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub puff: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flake: Option<super::idle::Snowflake>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub original: Option<super::clips::Frame>,
 }
 impl Pose {
@@ -211,6 +222,9 @@ impl Pose {
             height += dy / 2.;
         }
         self.y += height;
+        if let Some(flake) = &mut self.flake {
+            flake.y += height;
+        }
         self.shadow_y = y + height * SCALE;
         self
     }
