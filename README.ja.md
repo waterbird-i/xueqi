@@ -72,13 +72,13 @@ macOS と Windows のデスクトップに雪が降ります。ウインドウ�
 
 ## ダウンロードとインストール
 
-[雪栖 v0.3.6](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.6) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/SHA256SUMS)
+[雪栖 v0.3.7](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.7) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.7/SHA256SUMS)
 
 | 環境 | ダウンロード |
 | --- | --- |
-| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-macOS-x64.zip) |
-| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.6/Xueqi-0.3.6-Windows-x64-Portable.exe) |
+| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.7/Xueqi-0.3.7-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.7/Xueqi-0.3.7-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.7/Xueqi-0.3.7-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.7/Xueqi-0.3.7-macOS-x64.zip) |
+| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.7/Xueqi-0.3.7-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.7/Xueqi-0.3.7-Windows-x64-Portable.exe) |
 
 - **macOS 13 以降** — Apple シリコンは `macOS-arm64`、Intel は `macOS-x64` を選びます。DMG を開き、中のアプリを「アプリケーション」にドラッグしてダブルクリックします。ZIP を展開して中のアプリを開くこともできます。
 - **Windows x64** — ユーザーごとにインストールする場合は `Setup`、インストールせずに起動する場合は `Portable` を選びます。WebView2 Runtime と WebGL 2 が必要です。ポータブル版でも設定が保存されることがあります。

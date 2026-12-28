@@ -35,7 +35,7 @@ for arch in arm64 x64; do
   image=$(mktemp -d "$XQ_TMP/image.XXXXXXXX")
   ditto "$app" "$image/${app##*/}"
   ln -s /Applications "$image/Applications"
-  dmg="$out/Xueqi-0.3.6-macOS-$arch.dmg"
+  dmg="$out/Xueqi-0.3.7-macOS-$arch.dmg"
   hdiutil create -quiet -volname "雪栖" -fs HFS+ -format UDZO -srcfolder "$image" "$dmg"
   hdiutil verify -quiet "$dmg"
   zip="${dmg%.dmg}.zip"
