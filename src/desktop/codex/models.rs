@@ -269,6 +269,42 @@ impl Router {
     pub fn revision(&self) -> u64 {
         self.revision
     }
+    pub fn workspace(&self) -> &Path {
+        &self.codex.cwd
+    }
+    pub fn current_action(&self, v: &Value) -> bool {
+        v["route"] == self.revision && v["action"] == self.action()
+    }
+    pub fn can_grant(&self) -> bool {
+        !self.using_ag()
+            && !self.busy()
+            && self.codex.ready
+            && !self.codex.policy_blocked
+            && !self.codex.backlog
+            && self.codex.awaiting.is_none()
+    }
+    pub fn set_workspace(&mut self, id: Option<crate::folders::Identity>, stop: bool) {
+        self.codex.set_grant(id);
+        if stop && !self.using_ag() && self.codex.busy {
+            if self.dispatch.is_some() {
+                self.dispatch_command(&json!({"kind":"stop"}));
+            } else {
+                self.codex.stop();
+            }
+        }
+    }
+    pub fn access_snapshot(&self, full: bool) -> Value {
+        let cx = &self.codex;
+        let mut v = json!({
+            "verified":cx.policy.verified, "next":cx.policy.desired().is_some(),
+            "current":!self.using_ag() && cx.policy.confirmed.is_some() && cx.ready && !cx.policy_blocked,
+            "canStop":!self.using_ag() && cx.busy && cx.stopping.is_none(),
+        });
+        if full {
+            v["events"] = json!(cx.approvals.events);
+        }
+        v
+    }
     pub fn waiting(&self) -> bool {
         self.reviewing() || (!self.using_ag() && self.codex.waiting())
     }
@@ -430,7 +466,10 @@ impl Router {
         if v["route"] != self.revision {
             return;
         }
-        if self.dispatch.is_some() && kind != "answer" {
+        if kind == "decideApproval" && (self.using_ag() || !self.current_action(v)) {
+            return;
+        }
+        if self.dispatch.is_some() && !matches!(kind, "answer" | "decideApproval") {
             if !tip && v["action"] == self.action() {
                 self.dispatch_command(v);
             }
@@ -456,7 +495,12 @@ impl Router {
             }
             if self.using_ag() {
                 // A user-created conversation must not reconnect to a previous native thread.
-                self.codex = Session::new(self.config.parent().unwrap());
+                let mut next = Session::new(self.config.parent().unwrap());
+                if next.cwd == self.codex.cwd {
+                    next.policy.saved = self.codex.policy.saved.take();
+                }
+                next.approvals.events = std::mem::take(&mut self.codex.approvals.events);
+                self.codex = next;
                 self.codex.recovery = Recovery::Fresh;
                 self.codex.segment = self.revision;
             } else if self.codex.can_new() {

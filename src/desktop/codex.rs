@@ -12,7 +12,9 @@ use std::{
     time::Instant,
 };
 
+mod approval;
 mod models;
+mod policy;
 pub(super) use models::Router;
 
 struct Pipe {
@@ -30,8 +32,11 @@ impl Drop for Pipe {
 }
 impl Pipe {
     fn spawn(cwd: &Path) -> io::Result<Self> {
+        Self::launch(cwd, &Self::executable()?)
+    }
+    fn executable() -> io::Result<PathBuf> {
         // Resolve from PATH rather than searching the chosen project for an executable.
-        let exe = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .filter(|p| p.is_absolute())
             .map(|p| p.join("codex.exe"))
             .chain(
@@ -39,7 +44,9 @@ impl Pipe {
                     .map(|p| PathBuf::from(p).join(r"Programs\OpenAI\Codex\bin\codex.exe")),
             )
             .find(|p| p.is_file())
-            .ok_or_else(|| io::Error::other("找不到 codex.exe，请安装 Codex CLI 并登录后重试"))?;
+            .ok_or_else(|| io::Error::other("找不到 codex.exe，请安装 Codex CLI 并登录后重试"))
+    }
+    fn launch(cwd: &Path, exe: &Path) -> io::Result<Self> {
         let mut child = Command::new(exe)
             .args(["app-server", "--stdio"])
             .current_dir(cwd)
@@ -52,12 +59,14 @@ impl Pipe {
         let (incoming, rx) = mpsc::sync_channel(256);
         let mut writer = child.stdin.take().unwrap();
         let reader = BufReader::new(child.stdout.take().unwrap());
+        let failed = incoming.clone();
         thread::spawn(move || {
             for packet in outgoing {
                 if writeln!(writer, "{packet}")
                     .and_then(|_| writer.flush())
                     .is_err()
                 {
+                    let _ = failed.send(Value::Null);
                     break;
                 }
             }
@@ -70,6 +79,7 @@ impl Pipe {
                     break;
                 }
             }
+            let _ = incoming.send(Value::Null);
         });
         Ok(Self {
             child: Some(child),
@@ -124,6 +134,7 @@ struct Draft {
 type Streams = HashMap<String, usize>;
 
 struct Pending {
+    approval: Option<approval::Approval>,
     rpc: Value,
     key: u64,
     dynamic: bool,
@@ -132,6 +143,9 @@ struct Pending {
     receipts: Vec<String>,
 }
 pub(super) struct Session {
+    policy: policy::Policy,
+    approvals: approval::Approvals,
+    backlog: bool,
     pipe: Option<Pipe>,
     catalog: models::Catalog,
     selection: Option<models::Choice>,
@@ -230,6 +244,9 @@ impl Session {
             .unwrap_or_else(|| root.join("workspace"));
         Self {
             pipe: None,
+            policy: Default::default(),
+            approvals: Default::default(),
+            backlog: false,
             catalog: Default::default(),
             selection: None,
             cwd,
@@ -305,6 +322,7 @@ impl Session {
         self.write(json!({"id":id,"method":kind.method(),"params":params}));
     }
     pub fn start(&mut self) {
+        self.policy.reconnect = false;
         if self.pipe.is_some() {
             if self.ready && self.updated.is_none_or(|t| t.elapsed().as_secs() > 120) {
                 self.refresh()
@@ -314,7 +332,12 @@ impl Session {
         if !self.error.is_empty() {
             return;
         }
-        match std::fs::create_dir_all(&self.cwd).and_then(|_| Pipe::spawn(&self.cwd)) {
+        match std::fs::create_dir_all(&self.cwd).and_then(|_| {
+            let exe = Pipe::executable()?;
+            let pin = policy::verified_executable(&exe);
+            self.policy.verified = pin.is_some();
+            Pipe::launch(&self.cwd, &exe)
+        }) {
             Err(e) => self.disconnect(&e.to_string()),
             Ok(p) => {
                 self.pipe = Some(p);
@@ -331,6 +354,9 @@ impl Session {
         }
     }
     fn disconnect(&mut self, msg: &str) {
+        self.policy.clear();
+        self.policy.verified = false;
+        self.approvals.disconnect();
         if self
             .awaiting
             .as_ref()
@@ -352,6 +378,7 @@ impl Session {
         self.error = msg.into();
     }
     fn clear_history(&mut self) {
+        self.policy.clear();
         self.thread.clear();
         self.has_delegate_tool = false;
         self.policy_blocked = false;
@@ -380,6 +407,10 @@ impl Session {
     fn thread_start(&mut self, resume: bool) {
         let mut params = json!({"cwd":self.cwd,"sandbox":"read-only","approvalPolicy":"never",
             "developerInstructions":"When a user choice is needed, use the dodo_choose tool with a clear question and 2-6 options. Use update_plan for multi-step tasks. Respond in the user's language."});
+        if !self.configure_thread(&mut params) {
+            self.disconnect("无法核验已授权目录，请重新连接");
+            return;
+        }
         if !resume && let Some(choice) = &self.selection {
             params["model"] = json!(choice.model);
         }
@@ -406,6 +437,10 @@ impl Session {
         }
     }
     fn start_turn(&mut self) {
+        if !self.activate() {
+            self.disconnect("目录或授权已变化，尚未发送，请重新连接");
+            return;
+        }
         if let Some(draft) = &self.draft {
             let mut params = json!({"threadId":self.thread,"cwd":self.cwd,"approvalPolicy":"never",
                 "sandboxPolicy":{"type":"readOnly","networkAccess":false},"input":[{"type":"text","text":draft.text}]});
@@ -429,6 +464,7 @@ impl Session {
                     params["effort"] = json!(c.effort);
                 }
             }
+            self.turn_policy(&mut params);
             self.call(Call::Turn, params);
         }
     }
@@ -436,6 +472,7 @@ impl Session {
         if self.stopping.is_some() {
             return;
         }
+        self.cancel_approvals();
         if self.thread.is_empty() {
             // No turn has been sent. Retire thread/start without sending the draft.
             self.finish("已停止");
@@ -563,7 +600,7 @@ impl Session {
             .chars()
             .take(36)
             .collect::<String>();
-        let question=self.queue.front().filter(|_| self.stopping.is_none()).map(|p|{
+        let question=self.queue.front().filter(|p| self.stopping.is_none() && p.approval.is_none()).map(|p|{
             let q=&p.questions[0];
             json!({"key":p.key,"text":q["question"],"options":q["options"].as_array().cloned().unwrap_or_default()})
         });
@@ -571,10 +608,11 @@ impl Session {
             "action":self.action,"policyBlocked":self.policy_blocked,
             "busy":self.busy,"canNew":self.can_new(),"canStop":self.busy && self.stopping.is_none(),
             "accepted":self.accepted,"limitsStale":self.limits_stale,"activity":self.activity,"plan":self.plan,"limits":self.limits,"cwd":self.cwd,
-            "messages":if tip {&[][..]}else{&self.messages[..]},"question":question})
+            "messages":if tip {&[][..]}else{&self.messages[..]},"question":question,
+            "approval":self.approval_snapshot(tip)})
     }
     pub fn command(&mut self, v: &Value, tip: bool) {
-        if tip && v["kind"] != "answer" {
+        if tip && v["kind"] != "answer" && v["kind"] != "decideApproval" {
             return;
         }
         let raw = v["text"].as_str().unwrap_or("");
@@ -632,8 +670,9 @@ impl Session {
             Some("stop") if self.busy && v.get("action").is_none_or(|a| *a == self.action) => {
                 self.stop()
             }
+            Some("decideApproval") => self.decide(v, tip),
             Some("answer") if self.stopping.is_none() && !text.is_empty() && raw.len() <= 8000 => {
-                let Some(p) = self.queue.front_mut() else {
+                let Some(p) = self.queue.front_mut().filter(|p| p.approval.is_none()) else {
                     return;
                 };
                 let listed = p.questions[0]["options"]
@@ -679,8 +718,20 @@ impl Session {
             || p["threadId"] != self.thread
             || self.turn.is_empty()
             || p["turnId"] != self.turn
-            || !self.seen.insert(id.clone())
         {
+            return;
+        }
+        if !self.seen.insert(id.clone()) {
+            if self.policy.active {
+                self.disconnect("请求编号重复，请重连核对结果");
+            }
+            return;
+        }
+        if self.queue.len() >= 64 || self.seen.len() > 4096 {
+            self.disconnect("待处理请求过多，请重连");
+            return;
+        }
+        if self.policy.active && self.stopping.is_none() && self.request_approval(method, id, p) {
             return;
         }
         if method == "item/tool/call" && p["tool"] == "dodo_delegate" {
@@ -717,6 +768,7 @@ impl Session {
                     );
                 }
             } else if method == "item/tool/requestUserInput"
+                && p["kind"].is_null()
                 && let Some(qs) = p["questions"].as_array()
                 && valid_questions(qs)
             {
@@ -729,6 +781,7 @@ impl Session {
                 method,
                 "item/commandExecution/requestApproval" | "item/fileChange/requestApproval"
             ) {
+                self.log_action(p["itemId"].as_str().unwrap_or("unknown"), "策略拒绝审批");
                 json!({"id":id,"result":{"decision":"decline"}})
             } else {
                 json!({"id":id,"error":{"code":-32601,"message":"Unsupported by Xueqi"}})
@@ -738,6 +791,7 @@ impl Session {
         }
         self.serial += 1;
         self.queue.push_back(Pending {
+            approval: None,
             rpc: id.clone(),
             dynamic,
             key: self.serial,
@@ -748,11 +802,25 @@ impl Session {
         self.notice += 1;
     }
     pub fn poll(&mut self) -> bool {
-        let mut dirty = false;
-        for _ in 0..100 {
+        if self.policy.reconnect {
+            self.start();
+            return true;
+        }
+        let mut dirty = std::mem::take(&mut self.backlog);
+        for i in 0..100 {
             let Some(p) = &self.pipe else { break };
             match p.rx.try_recv() {
-                Ok(v) => dirty |= self.handle(v),
+                Ok(Value::Null) => {
+                    self.disconnect("Codex 通信中断，已提交的决定结果未知，请重连核对");
+                    return true;
+                }
+                Ok(v) => {
+                    dirty |= self.handle(v);
+                    if i == 99 {
+                        self.defer_approval();
+                        dirty = true;
+                    }
+                }
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(_) => {
                     self.disconnect("Codex 已退出，请重新连接");
@@ -888,6 +956,7 @@ impl Session {
         true
     }
     fn resume_failed(&mut self, error: &str) {
+        self.policy.clear();
         self.finish("未恢复会话");
         self.clear_history();
         self.ready = false;
@@ -905,23 +974,18 @@ impl Session {
         let Some(id) = id.filter(|_| cwd_matches) else {
             if kind == Call::Resume {
                 self.resume_failed("会话编号或目录不匹配");
+                self.disconnect("恢复会话编号或目录不匹配，请重连");
             } else {
                 self.disconnect("新会话编号或目录不匹配，请重连");
             }
             return;
         };
-        if r["sandbox"]["type"] != "readOnly"
-            || r["sandbox"]
-                .get("networkAccess")
-                .is_some_and(|n| *n != false)
-            || r["approvalPolicy"] != "never"
-        {
-            let reason = "Codex 未确认只读策略";
+        if !self.confirm_thread(r) {
+            let reason = "Codex 未确认目录和授权范围，请重连";
             if kind == Call::Resume {
                 self.resume_failed(reason);
-            } else {
-                self.disconnect(reason);
             }
+            self.disconnect(reason);
             self.policy_blocked = true;
             return;
         }
@@ -969,6 +1033,14 @@ impl Session {
         self.ready = true;
         self.action += 1;
         self.busy = active.is_some();
+        if self.busy {
+            if !self.activate() {
+                self.disconnect("活动轮次的权限无法核验");
+                return;
+            }
+        } else {
+            self.policy.end_turn();
+        }
         self.turn = active.unwrap_or_default().into();
         self.status = if self.busy { "执行中" } else { "就绪" }.into();
         self.restore(thread);
@@ -1073,14 +1145,6 @@ impl Session {
         }
     }
 
-    fn valid_settings(&self, settings: &Value) -> bool {
-        settings["cwd"]
-            .as_str()
-            .is_some_and(|cwd| Path::new(cwd) == self.cwd)
-            && settings["sandboxPolicy"]["type"] == "readOnly"
-            && settings["sandboxPolicy"]["networkAccess"] == false
-            && settings["approvalPolicy"] == "never"
-    }
     fn block_policy(&mut self) {
         self.ready = false;
         self.checking_activity = None;
@@ -1093,7 +1157,7 @@ impl Session {
         } else {
             self.status = "会话已暂停".into();
         }
-        self.error = "无法确认原目录与只读设置，请重新连接或新建对话。".into();
+        self.error = "无法确认原目录与授权范围，请重新连接或新建对话。".into();
     }
     fn check_activity(&mut self) {
         // Allow an adjacent turn/started to identify the active turn. In
@@ -1118,6 +1182,10 @@ impl Session {
         }
         if self.busy {
             self.disconnect("收到冲突的活动轮次，请重连确认");
+            return;
+        }
+        if !self.activate() {
+            self.disconnect("活动轮次的权限无法核验");
             return;
         }
         self.checking_activity = None;
@@ -1231,9 +1299,10 @@ impl Session {
                 self.notice += 1;
                 return true;
             }
+            let resolved = self.resolve_approval(&p["requestId"]);
             self.queue.retain(|q| q.rpc != p["requestId"]);
             if self.queue.len() == before {
-                return false;
+                return resolved;
             }
             self.notice += 1;
             return true;
@@ -1263,6 +1332,9 @@ impl Session {
                 self.plan = p["plan"].clone()
             }
             "item/started" => {
+                if !self.observe_item(&p["item"], false) {
+                    return true;
+                }
                 if p["item"]["type"] == "agentMessage" && Self::restricted(&p["item"]) {
                     self.agent_item(&p["item"], false);
                 }
@@ -1279,6 +1351,9 @@ impl Session {
             "item/agentMessage/delta" => self.stream(&p["itemId"], &p["delta"], false),
             "item/completed" => {
                 let item = &p["item"];
+                if !self.observe_item(item, true) {
+                    return true;
+                }
                 if self.activity_id.as_deref() == nonempty(&item["id"]) {
                     self.activity.clear();
                     self.activity_id = None;
@@ -1534,6 +1609,9 @@ impl Session {
         }
     }
     fn finish(&mut self, status: &str) {
+        let revoked = self.policy.active && self.policy.desired().is_none();
+        self.policy.end_turn();
+        self.approvals.end_turn();
         self.allow_delegate = false;
         self.delegation = None;
         if self.stop_failed {
@@ -1570,6 +1648,9 @@ impl Session {
         self.activity.clear();
         self.queue.clear();
         self.notice += 1;
+        if revoked && self.pipe.is_some() && !self.policy_blocked {
+            self.rebind_scope(&format!("{status} · 正在恢复只读"));
+        }
     }
 }
 

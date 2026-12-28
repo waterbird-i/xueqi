@@ -50,6 +50,234 @@ fn policy_update(s: &Session) -> Value {
         "cwd":s.cwd,"sandboxPolicy":{"type":"readOnly","networkAccess":false},"approvalPolicy":"never"}}})
 }
 
+// 仅在内存通道上模拟已经核验的轮次，不启动进程、不修改本机授权。
+fn approving() -> Fixture {
+    let mut s = active();
+    s.policy.verified = true;
+    s.policy.saved = Some(serde_json::from_value(json!({"volume":1,"file":1})).unwrap());
+    s.policy.confirmed = s.policy.saved.clone();
+    s.policy.active = true;
+    s
+}
+
+fn approval(s: &Session, rpc: Value) -> Value {
+    json!({"id":rpc,"method":"item/commandExecution/requestApproval",
+        "params":{"threadId":"T","turnId":"R","itemId":"command","kind":"command",
+                  "command":"echo ok","cwd":s.cwd,"availableDecisions":["accept","decline"]}})
+}
+
+fn decide(s: &mut Session, key: &Value, decision: &str, tip: bool) {
+    s.command(
+        &json!({"kind":"decideApproval","action":s.action,"key":key,"decision":decision}),
+        tip,
+    );
+}
+
+#[test]
+fn approvals_are_bound_to_one_request_and_never_replayed() {
+    let mut s = approving();
+    let request = approval(&s, json!("rpc-a"));
+    s.handle(request);
+    let a = s.snapshot(true)["approval"].clone();
+    assert!(a["accept"] == true && a.get("detail").is_none());
+    assert!(s.snapshot(false)["question"].is_null() && s.awaiting.is_none());
+    s.command(
+        &json!({"kind":"answer","key":a["key"],"text":"accept"}),
+        false,
+    );
+    decide(&mut s, &a["key"], "acceptForSession", false);
+    assert!(s.1.try_recv().is_err());
+    decide(&mut s, &a["key"], "accept", true);
+    decide(&mut s, &a["key"], "decline", false);
+    assert_eq!(
+        s.packet(),
+        json!({"id":"rpc-a","result":{"decision":"accept"}})
+    );
+    assert!(s.1.try_recv().is_err() && !s.waiting());
+    let mut second = approval(&s, json!(42));
+    second["params"]["approvalId"] = json!("retry");
+    s.handle(second);
+    let b = s.snapshot(false)["approval"].clone();
+    assert_ne!(a["key"], b["key"]);
+    decide(&mut s, &a["key"], "accept", true);
+    s.handle(
+        json!({"method":"serverRequest/resolved","params":{"threadId":"T","requestId":"rpc-a"}}),
+    );
+    assert!(s.waiting());
+    decide(&mut s, &b["key"], "decline", false);
+    assert_eq!(s.packet(), json!({"id":42,"result":{"decision":"decline"}}));
+    s.disconnect("lost");
+    let mut replacement = approving();
+    let request = approval(&replacement, json!(42));
+    replacement.handle(request);
+    decide(&mut replacement, &b["key"], "accept", true);
+    assert!(replacement.waiting() && replacement.1.try_recv().is_err());
+}
+
+#[test]
+fn file_details_arriving_later_rotate_the_key_and_require_full_review() {
+    let mut s = approving();
+    s.handle(json!({"id":31,"method":"item/fileChange/requestApproval",
+        "params":{"threadId":"T","turnId":"R","itemId":"files"}}));
+    let first = s.snapshot(false)["approval"].clone();
+    assert_eq!(first["accept"], false);
+    s.handle(
+        json!({"method":"item/started","params":{"threadId":"T","turnId":"R",
+        "item":{"type":"fileChange","id":"files","changes":[
+        {"path":"one","kind":{"type":"update","move_path":"two"},"diff":"secret-placeholder"},
+        {"path":"three","kind":{"type":"delete"}}]}}}),
+    );
+    let next = s.snapshot(false)["approval"].clone();
+    assert!(next["accept"] == true && next["key"] != first["key"]);
+    assert!(next["detail"].as_str().unwrap().contains("two"));
+    assert!(!next.to_string().contains("secret-placeholder"));
+    decide(&mut s, &first["key"], "accept", false);
+    decide(&mut s, &next["key"], "accept", true);
+    assert!(s.1.try_recv().is_err());
+    s.handle(
+        json!({"method":"item/completed","params":{"threadId":"T","turnId":"R",
+        "item":{"type":"fileChange","id":"files","status":"failed"}}}),
+    );
+    decide(&mut s, &next["key"], "accept", false);
+    assert!(!s.waiting() && s.1.try_recv().is_err());
+}
+
+#[test]
+fn approval_restrictions_and_logs_do_not_expose_secrets() {
+    for (field, value) in [
+        ("command", json!("echo token=SECRET_SENTINEL")),
+        ("kind", json!("writeStdin")),
+        ("availableDecisions", json!(["decline"])),
+        ("additionalPermissions", json!({"network":true})),
+        (
+            "networkApprovalContext",
+            json!({"host":"example.test","protocol":"https"}),
+        ),
+    ] {
+        let mut s = approving();
+        let mut request = approval(&s, json!(1));
+        request["params"][field] = value;
+        s.handle(request);
+        let a = s.snapshot(false)["approval"].clone();
+        assert!(a["accept"] == false && !a.to_string().contains("SECRET_SENTINEL"));
+        decide(&mut s, &a["key"], "accept", false);
+        assert!(s.1.try_recv().is_err());
+        decide(&mut s, &a["key"], "decline", true);
+        assert_eq!(s.packet()["result"]["decision"], "decline");
+        assert!(
+            !json!(s.approvals.events)
+                .to_string()
+                .contains("SECRET_SENTINEL")
+        );
+    }
+}
+
+#[test]
+fn backlog_and_stop_retire_clicks_before_resolution() {
+    let mut s = approving();
+    let request = approval(&s, json!(34));
+    s.handle(request);
+    let key = s.snapshot(true)["approval"]["key"].clone();
+    for _ in 0..100 {
+        s.2.send(json!({"method":"irrelevant"})).unwrap();
+    }
+    s.2.send(json!({"method":"serverRequest/resolved","params":{"threadId":"T","requestId":34}}))
+        .unwrap();
+    s.poll();
+    decide(&mut s, &key, "accept", true);
+    assert!(s.1.try_recv().is_err());
+    s.poll();
+    assert!(!s.waiting());
+    let next = approval(&s, json!(35));
+    s.handle(next);
+    let key = s.snapshot(true)["approval"]["key"].clone();
+    s.set_grant(None);
+    assert!(s.policy.active && s.waiting() && s.1.try_recv().is_err());
+    s.stop();
+    s.stop();
+    decide(&mut s, &key, "accept", true);
+    assert_eq!(s.packet()["method"], "turn/interrupt");
+    assert!(!s.waiting() && s.1.try_recv().is_err());
+    end(&mut s, "interrupted");
+    assert!(s.pipe.is_none() && s.policy.reconnect);
+    assert!(s.policy.desired().is_none() && !s.policy.active && !s.ready);
+    assert!(s.saved_session().is_none());
+}
+
+#[test]
+fn resolution_before_request_and_writer_loss_never_reopen_a_decision() {
+    let mut s = approving();
+    s.handle(
+        json!({"method":"serverRequest/resolved","params":{"threadId":"T","requestId":"old"}}),
+    );
+    let req = approval(&s, json!("old"));
+    s.handle(req);
+    assert!(!s.waiting() && s.pipe.is_none());
+    let mut s = approving();
+    let req = approval(&s, json!("new"));
+    s.handle(req);
+    s.2.send(Value::Null).unwrap();
+    s.poll();
+    assert!(!s.waiting() && !s.policy.active && s.pipe.is_none());
+}
+
+#[test]
+fn active_revocation_preserves_this_turn_but_never_reuses_the_pipe() {
+    let mut s = approving();
+    let mut params = json!({});
+    s.turn_policy(&mut params);
+    params["cwd"] = json!(s.cwd);
+    assert!(s.valid_settings(&params));
+    s.set_grant(None);
+    assert!(s.valid_settings(&params));
+    let mut changed = params.clone();
+    changed["approvalsReviewer"] = json!("auto_review");
+    assert!(!s.valid_settings(&changed));
+    assert!(s.1.try_recv().is_err());
+    end(&mut s, "completed");
+    assert!(!s.policy.active && !s.ready && s.pipe.is_none());
+    assert!(!s.valid_settings(&params));
+}
+
+#[cfg(windows)]
+#[test]
+fn workspace_scope_is_checked_at_create_and_each_send() {
+    let mut s = active();
+    end(&mut s, "completed");
+    let profile = s.cwd.clone();
+    let dir = profile.join("project");
+    fs::create_dir(&dir).unwrap();
+    assert!(crate::folders::hold_workspace(&profile, &dir).is_err());
+    let id = crate::folders::hold_workspace(&dir, &profile).unwrap().0;
+    s.cwd = dir.clone();
+    s.policy.verified = true;
+    s.policy.saved = Some(id);
+    s.command(&json!({"kind":"new"}), false);
+    send(&mut s);
+    let create = s.packet();
+    assert_eq!(create["params"]["sandbox"], "workspace-write");
+    assert_eq!(
+        create["params"]["config"]["sandbox_workspace_write"]["network_access"],
+        true
+    );
+    let mut confirmed = confirmed(&dir, "fresh");
+    confirmed["approvalPolicy"] = json!("on-request");
+    confirmed["approvalsReviewer"] = json!("user");
+    confirmed["sandbox"] = json!({"type":"workspaceWrite","writableRoots":[dir],"networkAccess":true,
+        "excludeTmpdirEnvVar":true,"excludeSlashTmp":true});
+    s.reply(&create, confirmed.clone());
+    let turn = s.packet();
+    assert_eq!(turn["params"]["sandboxPolicy"], confirmed["sandbox"]);
+    s.reply(&turn, json!({"turn":{"id":"R","status":"completed"}}));
+    fs::rename(&dir, profile.join("retired")).unwrap();
+    fs::create_dir(&dir).unwrap();
+    s.command(
+        &json!({"kind":"send","text":"another","token":"different"}),
+        false,
+    );
+    assert!(!s.ready && s.pipe.is_none() && s.1.try_recv().is_err());
+}
+
 #[test]
 fn policy_changes_require_reconfirmation_and_interrupt_once() {
     for (field, value) in [
@@ -302,11 +530,15 @@ impl Drop for Fixture {
     }
 }
 pub(super) fn active() -> Fixture {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    // 同一毫秒内可同时存在断线前和重连后的两个测试会话。
+    static SERIAL: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "xueqi-protocol-{}-{:?}-{}",
+        "xueqi-protocol-{}-{:?}-{}-{}",
         std::process::id(),
         thread::current().id(),
-        crate::profile::wall_ms()
+        crate::profile::wall_ms(),
+        SERIAL.fetch_add(1, Ordering::Relaxed)
     ));
     fs::create_dir(&dir).unwrap();
     let mut s = Session::new(&dir);
@@ -592,6 +824,26 @@ fn failure_and_reconnect_never_copy_history_into_another_thread() {
         );
         send(&mut s);
         assert!(s.1.try_recv().is_err());
+        if reason != "error" {
+            // 不可信的恢复回显必须丢弃旧连接。模拟下一次初始化，不能复用旧收发通道。
+            assert!(s.pipe.is_none(), "{reason}");
+            let (tx, out) = mpsc::channel();
+            let (input, rx) = mpsc::channel();
+            s.pipe = Some(Pipe {
+                child: None,
+                tx,
+                rx,
+            });
+            s.1 = out;
+            s.2 = input;
+            s.recovery = Recovery::Fresh;
+            s.error.clear();
+            s.call(Call::Init, json!({}));
+            let init = s.packet();
+            s.reply(&init, json!({}));
+            assert_eq!(s.packet()["method"], "initialized");
+            assert_eq!(s.packet()["method"], "account/rateLimits/read");
+        }
         s.command(&json!({"kind":"new"}), false);
         send(&mut s);
         let create = s.packet();
@@ -759,6 +1011,7 @@ fn both_policies_are_mandatory_on_create_and_resume() {
             }
             s.reply(&rpc, result);
             send(&mut s);
+            assert!(s.pipe.is_none() && s.policy_blocked);
             assert!(!s.ready && !s.busy && s.accepted.is_none() && s.1.try_recv().is_err());
         }
     }

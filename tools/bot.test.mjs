@@ -704,3 +704,89 @@ test('cross-harness selection keeps visible answers, draft, and updates the very
   assert.equal(next.action,9);
   assert.equal(next.text,'continue');
 });
+
+const permit = {key:21, summary:'执行 echo ok', detail:'echo ok', accept:true, decline:true};
+const findButton = (box, text) => box.querySelectorAll('button').find(b => b.textContent === text);
+function pointer(b, timeStamp, x = 20) {
+  b.onpointerdown({button:0, isPrimary:true});
+  b.onclick({detail:1, clientX:x, clientY:30, timeStamp});
+}
+
+test('approval is one-shot and bound to the press, even across redraws', () => {
+  for (const tip of [false,true]) {
+    const { $, events, document, render } = page(tip);
+    const show = key => render({...busy,route:8,action:3,approval:{...permit,key}});
+    const allow = () => findButton($('question'), '仅允许本次');
+    show(21);
+    const first = allow();
+    assert.notEqual(document.activeElement, first);
+    first.onpointerdown({button:0});
+    show(22);
+    first.click();
+    allow().click();
+    assert.equal(events.length, 0);
+    pointer(allow(),100);
+    show(22);
+    assert.ok(allow().disabled);
+    assert.deepEqual(events.shift(), {kind:'decideApproval',route:8,action:3,key:22,decision:'accept'});
+    show(23);
+    pointer(allow(),599,26);
+    enter(allow(),{repeat:true});
+    allow().click(0);
+    enter(allow(),{isComposing:true});
+    allow().click(0);
+    assert.equal(events.length, 0);
+    enter(allow());
+    allow().click(0);
+    assert.equal(events.shift().key,23);
+    show(24);
+    const b = findButton($('question'), '拒绝');
+    pointer(b,600,26);
+    assert.equal(events.shift().decision,'decline');
+  }
+});
+
+test('bubble exposes long choices in full and cannot approve a detailed request', () => {
+  const { $, render, events } = page(true);
+  render({...busy, approval:{...permit,review:true}});
+  assert.equal(findButton($('question'),'仅允许本次'), undefined);
+  findButton($('question'),'在工作台查看 ↗').click();
+  assert.deepEqual(events.shift(),{kind:'open',approvalKey:permit.key});
+  const chat = page();
+  chat.render({reviewChanged:true});
+  assert.match(chat.$('error').textContent,/审批已处理或已变化/);
+  const options = Array.from({length:7}, (_,i) => ({label:i+'x'.repeat(7999)}));
+  render({...busy,question:{...question,options}});
+  const buttons = $('question').querySelectorAll('button');
+  assert.equal(buttons.length,8);
+  assert.match(buttons.at(-1).textContent,/工作台/);
+  assert.equal(buttons[6].children[1].textContent,options[6].label);
+  buttons[6].click();
+  assert.equal(events.shift().text,options[6].label);
+});
+
+test('only a confirmed workspace choice carries the native revision, never a path', () => {
+  const { $, render, events, document } = page();
+  const access = {path:'test',canGrant:true,revision:2,confirmation:19,verified:false};
+  const snapshot = {provider:'Codex',route:3,action:7,access};
+  render(snapshot);
+  const panel = $('workspace');
+  findButton(panel,'授权目录写入和联网').click();
+  const grant = findButton(panel,'确认记录授权');
+  assert.notEqual(document.activeElement,grant);
+  assert.equal(events.length,0);
+  pointer(grant,1000);
+  assert.deepEqual(events.shift(),{kind:'grantWorkspace',revision:2,confirmation:19,route:3,action:7});
+  render({...snapshot,...busy,access:{...access,confirmation:20,canStop:true,saved:true}});
+  pointer(grant,2000);
+  assert.equal(events.length,0);
+  findButton(panel,'仅撤销').click();
+  findButton(panel,'撤销并停止本轮').click();
+  assert.deepEqual(events.splice(0).map(e=>e.mode),['nextTurn','stopCurrent']);
+  render({...snapshot,access:{...access,retry:true}});
+  findButton(panel,'重试保存撤销').click();
+  assert.equal(events.shift().mode,'retry');
+  const tip = page(true);
+  tip.render(snapshot);
+  assert.equal(tip.$('workspace'),undefined);
+});

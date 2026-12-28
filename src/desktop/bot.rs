@@ -1,6 +1,7 @@
 //! 两个页面共用一个会话。桌面雪景始终穿透，仅在原生小窗接收交互。
 use super::codex::Router;
 use super::*;
+use crate::runtime::access::{Access, Change};
 use platform::{BOT_BUBBLE as TIP, BOT_CHAT as CHAT};
 
 #[derive(Default)]
@@ -9,6 +10,7 @@ struct Page {
     ready: bool,
     picking: bool,
     rect: Option<Rect>,
+    review: Option<u64>,
 }
 pub(super) struct Bot {
     pub screen: Option<u64>,
@@ -22,6 +24,17 @@ pub(super) struct Bot {
     next: u64,
     last_notice: u64,
     pinned: bool,
+    workspace: Workspace,
+}
+#[derive(Default)]
+struct Workspace {
+    revision: u64,
+    confirmation: String,
+    presented: Option<folders::Identity>,
+    saved: Option<folders::Identity>,
+    history: Value,
+    warning: &'static str,
+    retry: bool,
 }
 impl Bot {
     pub fn new(root: &std::path::Path) -> Self {
@@ -37,6 +50,7 @@ impl Bot {
             next: 0,
             last_notice: 0,
             pinned: false,
+            workspace: Workspace::default(),
         }
     }
     fn page(&mut self, id: u64) -> &mut Page {
@@ -57,7 +71,7 @@ impl Bot {
 fn place(m: Monitor, anchor: Option<Rect>, height: f64) -> Rect {
     let area = m.work;
     let s = m.ratio();
-    let w = (if anchor.is_some() { 338. } else { 640. } * s)
+    let w = (if anchor.is_some() { 338. } else { 1040. } * s)
         .round()
         .min(area.w);
     let h = (height * s).round().min(area.h);
@@ -90,6 +104,103 @@ fn place(m: Monitor, anchor: Option<Rect>, height: f64) -> Rect {
     )
 }
 impl Desktop {
+    fn inspect_workspace(&mut self) {
+        let session = &mut self.bot.session;
+        let path = session.workspace();
+        let view = &mut self.bot.workspace;
+        view.revision += 1;
+        view.presented = None;
+        view.saved = None;
+        view.history = Value::Null;
+        if self.isolated.is_some() {
+            view.warning = "隔离环境不使用目录授权";
+        } else if let Some(data) = Access::read(&self.store.state) {
+            view.presented = folders::hold_workspace(path, &self.store.root)
+                .ok()
+                .map(|v| v.0);
+            view.saved = data.identity(path).cloned();
+            view.history = data.history();
+            view.warning = if view.retry {
+                "撤销尚未保存，重启后需核对"
+            } else if view.presented.is_none() {
+                "无法核验目录或目录覆盖雪栖配置，保持只读"
+            } else if view.saved.is_some() && view.saved != view.presented {
+                "目录身份已变化，原授权未生效"
+            } else {
+                ""
+            };
+        } else {
+            view.warning = "授权记录损坏或版本不兼容，保持只读";
+        }
+        view.confirmation = folders::digest(
+            json!([view.revision, path, view.presented, view.saved, view.retry])
+                .to_string()
+                .as_bytes(),
+        );
+        let valid = view
+            .saved
+            .clone()
+            .filter(|id| Some(id) == view.presented.as_ref());
+        session.set_workspace(valid, false);
+    }
+    fn change_workspace(&mut self, v: &Value) {
+        let view = &self.bot.workspace;
+        let session = &mut self.bot.session;
+        if self.isolated.is_some()
+            || v["revision"] != view.revision
+            || v["confirmation"] != view.confirmation
+            || !session.current_action(v)
+        {
+            return;
+        }
+        if view.retry {
+            if v["kind"] == "revokeWorkspace" && v["mode"] == "retry" {
+                self.bot.workspace.retry = self.store.flush_state().is_err();
+                self.inspect_workspace();
+            }
+            return;
+        }
+        let Some(data) = Access::read(&self.store.state) else {
+            return;
+        };
+        let path = session.workspace().to_owned();
+        if data.identity(&path) != view.saved.as_ref() {
+            self.inspect_workspace();
+            return;
+        }
+        if v["kind"] == "grantWorkspace" {
+            if !session.can_grant() || view.saved.is_some() {
+                return;
+            }
+            let Ok((id, _guard)) = folders::hold_workspace(&path, &self.store.root) else {
+                self.inspect_workspace();
+                return;
+            };
+            if Some(&id) != view.presented.as_ref() {
+                self.inspect_workspace();
+                self.bot.workspace.warning = "目录已变化，请重新核对授权";
+                return;
+            }
+            let ok = data
+                .commit(&mut self.store, &path, &id, Change::Grant, wall_ms())
+                .is_ok();
+            self.inspect_workspace();
+            if !ok {
+                self.bot.workspace.warning = "授权保存失败，保持只读";
+            }
+        } else if let Some(id) = &view.saved {
+            let change = match v["mode"].as_str() {
+                Some("nextTurn") => Change::NextTurn,
+                Some("stopCurrent") => Change::StopCurrent,
+                _ => return,
+            };
+            session.set_workspace(None, change == Change::StopCurrent);
+            self.bot.workspace.retry = data
+                .commit(&mut self.store, &path, id, change, wall_ms())
+                .is_err();
+            self.inspect_workspace();
+        }
+    }
     fn show_bot(&mut self, id: u64, r: Rect) {
         if !self.bot.page(id).created {
             if let Err(e) = self.native.create(id, 0, r, &view::bot(id == TIP)) {
@@ -101,6 +212,7 @@ impl Desktop {
         self.native.show(id, r, true, id == CHAT);
         self.bot.page(id).rect = Some(r);
         self.bot.session.start();
+        self.inspect_workspace();
         self.sync_bot();
     }
     pub(super) fn open_bot(&mut self) {
@@ -109,7 +221,7 @@ impl Desktop {
         };
         self.hide_bot(TIP);
         self.bot.screen = Some(m.id);
-        self.show_bot(CHAT, place(m, None, 680.));
+        self.show_bot(CHAT, place(m, None, 760.));
     }
     pub(super) fn hide_bot(&mut self, id: u64) {
         if let Some(r) = self.bot.page(id).rect.take() {
@@ -117,6 +229,7 @@ impl Desktop {
         }
         self.bot.editing = false;
         self.bot.page(id).picking = false;
+        self.bot.page(id).review = None;
         self.bot.resize = false;
         self.bot.pinned = id == CHAT && self.bot.session.waiting();
         self.bot.hover = None;
@@ -138,6 +251,36 @@ impl Desktop {
                     .bot
                     .session
                     .snapshot(id == TIP && !self.bot.editing, picking);
+                let view = &self.bot.workspace;
+                let mut access = self.bot.session.access_snapshot(id == CHAT);
+                access["saved"] = json!(view.saved.is_some());
+                access["warning"] = json!(view.warning);
+                if id == CHAT {
+                    if let Some(key) = self.bot.chat.review {
+                        if data["approval"]["key"] == key {
+                            self.bot.chat.review = None;
+                        } else {
+                            data["reviewChanged"] = json!(true);
+                        }
+                    }
+                    access["history"] = view.history.clone();
+                    access["revision"] = json!(view.revision);
+                    access["confirmation"] = json!(view.confirmation);
+                    access["path"] = json!(self.bot.session.workspace());
+                    access["retry"] = json!(view.retry);
+                    access["canGrant"] = json!(
+                        view.presented.is_some() && !view.retry && self.bot.session.can_grant()
+                    );
+                } else {
+                    data.as_object_mut().unwrap().remove("cwd");
+                    if let Some(a) = data["approval"].as_object_mut() {
+                        a.remove("detail");
+                        if a.get("review") == Some(&Value::Bool(true)) {
+                            a.insert("accept".into(), json!(false));
+                        }
+                    }
+                }
+                data["access"] = access;
                 if id == TIP {
                     data["editing"] = json!(self.bot.editing);
                 }
@@ -155,6 +298,7 @@ impl Desktop {
         let kind = v["kind"].as_str().unwrap_or("");
         if kind == "ready" {
             self.bot.page(id).ready = true;
+            self.bot.session.poll();
             self.sync_bot();
             return;
         }
@@ -163,7 +307,11 @@ impl Desktop {
         }
         match kind {
             "hide" => self.hide_bot(id),
-            "open" if id == TIP => self.open_bot(),
+            "open" if id == TIP => {
+                self.bot.session.poll();
+                self.bot.chat.review = v["approvalKey"].as_u64();
+                self.open_bot();
+            }
             "move" if id == CHAT => self.native.move_chat(),
             "compose" if id == TIP && !self.bot.tip.picking && !self.bot.session.waiting() => {
                 self.bot.editing = true;
@@ -195,15 +343,26 @@ impl Desktop {
                 self.sync_bot();
             }
             _ if self.bot.page(id).picking => {}
-            "answer" | "send" | "stop" | "retry" | "new" | "refresh" | "delegate"
+            "grantWorkspace" | "revokeWorkspace" if id == CHAT => {
+                self.bot.session.poll();
+                self.change_workspace(&v);
+                self.sync_bot();
+            }
+            "answer" | "decideApproval" | "send" | "stop" | "retry" | "new" | "refresh"
+            | "delegate"
                 if id == CHAT
-                    || kind == "answer"
+                    || matches!(kind, "answer" | "decideApproval")
                     || (self.bot.editing && matches!(kind, "send" | "stop" | "retry")) =>
             {
                 // Apply queued server changes before acting on a WebView snapshot.
                 self.bot.session.poll();
+                if id == CHAT {
+                    self.bot.chat.review = None;
+                }
                 // Only the explicitly focused editor may send or stop from the bubble.
-                self.bot.session.command(&v, id == TIP && kind == "answer");
+                self.bot
+                    .session
+                    .command(&v, id == TIP && matches!(kind, "answer" | "decideApproval"));
                 self.sync_bot();
             }
             _ => {}
@@ -358,6 +517,12 @@ mod tests {
                 windows: true,
                 primary: false,
             };
+            for dpi in [1., 1.5, 2.] {
+                let workbench = place(Monitor { dpi, ..monitor }, None, 760.);
+                assert!(area.covers(workbench));
+                assert_eq!(workbench.w, (1040. * dpi).min(area.w));
+                assert_eq!(workbench.h, (760. * dpi).min(area.h));
+            }
             for x in [area.x, area.right() - 85.] {
                 for y in [area.y, area.bottom() - 85.] {
                     let pet = Rect::new(x, y, 85., 85.);
@@ -384,7 +549,7 @@ mod tests {
             let area = m.work;
             let anchor = Rect::new(area.x + area.w * 0.5, area.bottom() - 100., 64., 64.);
             let r = if id == CHAT {
-                place(m, None, 680.)
+                place(m, None, 760.)
             } else {
                 place(m, Some(anchor), 368.)
             };
@@ -437,7 +602,7 @@ mod tests {
                 if id == TIP {
                     place(m, Some(anchor), height)
                 } else {
-                    place(m, None, 680.)
+                    place(m, None, 760.)
                 }
             };
             let html=view::bot(id == TIP).replace("</script>", r#"

@@ -156,6 +156,18 @@ pub struct Identity {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     extended: Option<(u64, [u8; 16])>,
 }
+#[cfg(windows)]
+pub(crate) fn hold_workspace(dir: &Path, profile: &Path) -> io::Result<(Identity, Vec<fs::File>)> {
+    let handles = win::hold(dir)?;
+    let identity = win::identity(dir)?;
+    // 通过身份比较覆盖大小写、短文件名和路径别名，配置目录不能位于可写根下。
+    for parent in profile.ancestors().filter(|p| p.parent().is_some()) {
+        if win::identity(parent)? == identity {
+            return Err(invalid());
+        }
+    }
+    Ok((identity, handles))
+}
 impl Identity {
     fn matches(&self, original: &Self) -> bool {
         if self.file != original.file || self.volume != original.volume {

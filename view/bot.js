@@ -39,10 +39,23 @@ const start = button(header, '新对话', () => {
   routed({kind:'new'});
 }, 'link');
 start.id = 'new';
-button(header, '打开对话 ↗', () => post({kind:'open'}), 'link').id = 'open';
+button(header, '工作台 ↗', () => post({kind:'open',approvalKey:last?.approval?.key}), 'link').id = 'open';
 header.append(close);
 
-const history = section('history');
+const desk = bubble ? null : section('desk');
+const main = bubble ? document.body : section('conversation', desk);
+const sidebar = !bubble && add(desk, 'aside');
+const drawers = !bubble && button(meta, '目录与权限', () => {
+  sidebar.className = sidebar.className ? '' : 'expanded';
+  drawers.ariaExpanded = String(!!sidebar.className);
+}, 'link');
+if (sidebar) {
+  sidebar.id = 'workspace';
+  sidebar.ariaLabel = '工作目录、权限与活动';
+  sidebar.hidden = drawers.hidden = true;
+  drawers.id = 'workspaceToggle';
+}
+const history = section('history', main);
 const stream = section('stream', history);
 stream.tabIndex = 0;
 stream.role = 'region';
@@ -50,13 +63,13 @@ stream.ariaLabel = '对话记录';
 const latest = button(history, '↓ 最新消息', follow);
 latest.id = 'latest';
 latest.hidden = true;
-const progress = section('progress');
-const error = section('error');
+const progress = section('progress', main);
+const error = section('error', main);
 error.role = 'alert';
 error.tabIndex = 0;
-const question = section('question');
+const question = section('question', main);
 question.role = 'group';
-const composer = section('composer');
+const composer = section('composer', main);
 const input = add(composer, 'textarea');
 input.rows = 1;
 input.maxLength = 8000;
@@ -78,7 +91,7 @@ send.onpointercancel = () => { pressed = null; };
 send.onkeydown = e => {
   if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) pressed = actionRevision;
 };
-const usage = section('usage');
+const usage = section('usage', main);
 usage.ariaLabel = 'Codex 订阅用量';
 usage.role = 'group';
 let last, questionKey = -1, pending, switching = false, sequence = 0;
@@ -173,6 +186,59 @@ document.onkeydown = e => {
 };
 
 let lastAnswer;
+function deliberate(key, event) {
+  if (event?.detail > 1 || event?.repeat || event && composing(event)) return false;
+  if (event?.detail && Number.isFinite(event.clientX)) {
+    const {clientX:x, clientY:y, timeStamp:time} = event;
+    if (lastAnswer && lastAnswer.key !== key && time - lastAnswer.time < 500 &&
+        Math.hypot(x - lastAnswer.x, y - lastAnswer.y) <= 6) return false;
+    lastAnswer = {key, x, y, time};
+  }
+  return true;
+}
+function decisionButton(parent, label, key, submit, style) {
+  let press;
+  const b = button(parent, label, e => {
+    const active = press;
+    press = null;
+    if (!active || b.disabled || !deliberate(key, e)) return;
+    submit();
+  }, style);
+  b.onpointerdown = e => { press = e.button === 0 && e.isPrimary !== false; };
+  b.onpointercancel = b.onblur = () => { press = null; };
+  b.onkeydown = e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    press = !composing(e) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey;
+    if (!press) e.preventDefault();
+  };
+  return b;
+}
+function renderApproval(a) {
+  const key = 'approval-' + a.key + (a.updating ? '-updating' : '');
+  if (questionKey === key) return;
+  questionKey = key;
+  question.replaceChildren();
+  question.hidden = false;
+  question.ariaLabel = '核对本次操作';
+  const summary = add(question, 'strong', a.summary, 'approval-summary');
+  const info = add(question, 'div', '', 'approval-info');
+  info.tabIndex = 0;
+  if (!bubble && a.detail) add(info, 'pre', a.detail);
+  if (a.reason) add(info, 'small', a.reason, 'caution');
+  else if (a.updating) add(info, 'small', '正在核对最新状态…');
+  else if (a.accept) add(info, 'small', '仅针对这一项操作，不会记住本次例外。');
+  const bar = add(question, 'div', '', 'decisions');
+  function decide(decision) {
+    if (questionKey !== key || last?.approval?.key !== a.key) return;
+    bar.querySelectorAll('button').forEach(b => b.disabled = true);
+    routed({kind:'decideApproval', key:a.key, decision});
+  }
+  if (a.decline) decisionButton(bar, '拒绝', key, () => decide('decline'));
+  const review = bubble && (a.review || summary.scrollWidth > summary.clientWidth);
+  if (a.accept && !review) decisionButton(bar, '仅允许本次', key, () => decide('accept'), 'once');
+  if (bubble) button(bar, '在工作台查看 ↗', () => post({kind:'open',approvalKey:a.key}), 'link');
+  question.scrollTop = 0;
+}
 function renderQuestion(q) {
   if (questionKey === q?.key) {
     question.querySelectorAll('button').forEach(b => b.disabled = false);
@@ -190,20 +256,14 @@ function renderQuestion(q) {
   const choices = add(question, 'div', '', 'choices');
   add(choices, 'strong', q.text);
   if (q.approval) {
-    add(choices, 'small', '只读模式不支持审批');
+    add(choices, 'small', '无法核验此请求，请在工作台检查会话状态');
     return;
   }
   const answer = (text, event) => {
     if (questionKey !== q.key || !text.trim()) return;
     // WebView can restart the click count when a new question replaces
     // the first button. Keep keyboard activation independent of the pointer.
-    if (event?.detail > 1) return;
-    if (event?.detail && Number.isFinite(event.clientX)) {
-      const {clientX:x, clientY:y, timeStamp:time} = event;
-      if (lastAnswer && lastAnswer.key !== q.key && time - lastAnswer.time < 500 &&
-          Math.hypot(x - lastAnswer.x, y - lastAnswer.y) <= 6) return;
-      lastAnswer = {key:q.key, x, y, time};
-    }
+    if (!deliberate(q.key, event)) return;
     question.querySelectorAll('button').forEach(b => b.disabled = true);
     routed({kind:'answer', key:q.key, text});
   };
@@ -248,7 +308,10 @@ function renderQuestion(q) {
       }
     }
   } else {
-    button(question, '输入其他答案 ↗', () => post({kind:'open'}), 'link');
+    const open = button(question, '输入其他答案 ↗', () => post({kind:'open'}), 'link');
+    if (choices.scrollHeight > choices.clientHeight || q.options.some(o => o.label.length > 120)) {
+      open.textContent = '在工作台查看全部或输入答案 ↗';
+    }
   }
 }
 
@@ -364,6 +427,7 @@ function botText(el, text) {
   });
 }
 function emptyTitle(s) {
+  if (s.approval) return '请核对下方操作';
   if (s.question) return '请回答下方问题';
   if (s.busy) return s.status;
   if (s.ready) return '';
@@ -456,13 +520,97 @@ function renderChat(s) {
 
 // Both windows share the picker. Keep pending changes local until
 // Apply, including when the service tab is switched or a usage update arrives.
-const collaboration = bubble ? null : createCollaboration(row, input, post, add, button, effortName);
+const collaboration = bubble ? null : createCollaboration(row, input, post, add, button, effortName, revokeControls);
 function routed(packet) {
   if (last?.route != null) {
     packet.route = last.route;
     packet.action ??= last.action;
   }
   post(packet);
+}
+function workspaceCommand(s, kind, mode) {
+  const {revision, confirmation} = s.access;
+  if (last?.route !== s.route || last?.action !== s.action || last?.access?.confirmation !== confirmation) return;
+  post({kind, mode, revision, confirmation, action:s.action, route:s.route});
+}
+function revokeControls(parent, s) {
+  const a = s.access;
+  parent.replaceChildren();
+  if (!a?.saved && !a?.retry) return;
+  const revoke = mode => workspaceCommand(s, 'revokeWorkspace', mode);
+  if (a.retry) {
+    button(parent, '重试保存撤销', () => revoke('retry'));
+    return;
+  }
+  button(parent, a.canStop ? '仅撤销' : '撤销授权', () => revoke('nextTurn'));
+  if (a.canStop) button(parent, '撤销并停止本轮', () => revoke('stopCurrent'), 'caution');
+}
+let workspaceKey;
+function renderWorkspace(s, capability) {
+  const a = s.access;
+  sidebar.hidden = drawers.hidden = !a;
+  if (!a) return;
+  const key = JSON.stringify([a,s.route,s.action,capability]);
+  if (key === workspaceKey) return;
+  workspaceKey = key;
+  sidebar.replaceChildren();
+  const heading = add(sidebar, 'div', '', 'directory-title');
+  add(heading, 'strong', '工作目录');
+  button(heading, '返回对话', () => {
+    sidebar.className = '';
+    drawers.ariaExpanded = 'false';
+    drawers.focus();
+  }, 'link');
+  add(sidebar, 'div', a.path, 'directory-path');
+  const scope = add(sidebar, 'section', '', 'scope');
+  const line = (name, value) => {
+    const el = add(scope, 'div', '', 'scope-line');
+    add(el, 'span', name);
+    add(el, 'b', value);
+  };
+  line('当前会话', capability);
+  line('Codex 下轮', a.next ? '目录写入、联网' : '只读、禁网');
+  if (a.warning) add(scope, 'small', a.warning, 'caution');
+  if (a.saved || a.retry) {
+    if (a.saved) add(scope, 'small', !a.verified ? '已记录，尚未生效。此版本未通过 Windows CLI 验证。' :
+      a.next ? '已记住此目录的授权，直至你主动撤销。' : '已保存的授权未生效。');
+    if (a.canStop) add(scope, 'small', '仅撤销从下一轮生效。停止本轮无法撤回已完成的操作。');
+    revokeControls(add(scope, 'div', '', 'scope-actions'), s);
+  } else if (s.provider !== 'Antigravity') {
+    if (!a.verified) add(scope, 'small', '此版本尚未完成 Windows CLI 验证，记录授权后仍保持只读。');
+    if (a.current) add(scope, 'small', '已撤销。当前轮次仍可写入和联网，可在输入区停止本轮。', 'caution');
+    const controls = add(scope, 'div', '', 'scope-actions');
+    const grant = button(controls, '授权目录写入和联网', () => {
+      if (workspaceKey !== key) return;
+      controls.replaceChildren();
+      add(controls, 'small', '授权会保留至撤销。验证通过后，Codex 可直接修改上方目录并访问网络，联网不会逐站询问。外部内容可能诱导执行命令。', 'caution');
+      const cancel = button(controls, '取消', () => {
+        workspaceKey = undefined;
+        renderWorkspace(last, capability);
+      });
+      decisionButton(controls, a.verified ? '确认授权' : '确认记录授权', 'grant-' + a.revision, () => {
+        if (workspaceKey === key) workspaceCommand(s, 'grantWorkspace');
+      }, 'once');
+      cancel.focus();
+    }, 'authorize');
+    grant.disabled = !a.canGrant;
+  }
+  function records(title, records, empty, describe) {
+    const box = add(sidebar, 'section', '', 'records');
+    add(box, 'strong', title);
+    if (!records?.length) return add(box, 'small', empty);
+    const list = add(box, 'ol');
+    for (const r of records.slice().reverse()) {
+      const line = add(list, 'li');
+      add(line, 'span', describe(r));
+      const when = new Date(r.at);
+      add(line, 'small', when.toLocaleString('zh-CN', {hour12:false})+' · '+(r.directory || r.target));
+      if (r.session) line.title = r.source+' · 会话 '+r.session+' · 轮次 '+r.turn+' · 操作 '+r.operation;
+    }
+  }
+  records('本次运行的活动', a.events, '暂无命令或文件活动', r => r.event);
+  records('授权记录', a.history, '暂无目录授权', r =>
+    ({grant:'记录授权', nextTurn:'撤销授权', stopCurrent:'撤销并请求停止'})[r.change]);
 }
 function createPicker() {
   const prompt = bubble && button(composer, '给 dodo 发消息…', () => post({kind:'compose'}), 'prompt');
@@ -510,7 +658,7 @@ function createPicker() {
     });
     tab.id = 'service-' + key;
     add(tab, 'i', '', 'engine-mark '+key);
-    add(tab, 'span', names[key]);
+    add(tab, 'span', names[key] + (key === 'antigravity' ? ' · 仅对话' : ''));
     tabsByName[key] = tab;
   }
   const list = section('modelList', sheet);
@@ -551,8 +699,9 @@ function createPicker() {
     list.replaceChildren();
     list.scrollTop = 0;
     const across = names[service] !== current.provider;
-    note.textContent = current.picker.warning || (across ?
-      '留在当前对话，下次发送会带上近期问答' : '当前对话 · 下一条消息生效');
+    const scope = service === 'antigravity' ? '仅对话' : current.access?.next ? '目录写入、联网' : '只读、禁网';
+    note.textContent = current.picker.warning || scope + (across ?
+      ' · 下次发送会带上近期问答' : ' · 下一条消息生效');
     apply.textContent = across ? '切换并续聊' : '应用';
     if (catalog.loading || !catalog.models.length) {
       const box = add(list, 'div', '', 'model-empty');
@@ -650,6 +799,8 @@ function createPicker() {
 const renderPicker = createPicker();
 
 receive(s => {
+  // 复用待答时的布局和输入限制。批准只能走独立的审批消息。
+  if (s.approval) s.question = {key:'approval-' + s.approval.key};
   if (last && last.provider !== s.provider) {
     // Both harnesses share this composer. Retire only provider-owned controls.
     pending = null; switching = false;
@@ -659,7 +810,7 @@ receive(s => {
     document.body.className = 'bubble enabled' + (s.editing ? ' editing' : '') + (s.picking && !s.picker.locked && !s.question ? ' picking' : '');
   }
   $('title').textContent = $('title').title = s.title || '雪栖 · dodo';
-  state.textContent = s.question ? (s.question.options?.length ? '等你选择' : '等你回答') : s.status;
+  state.textContent = s.approval ? '等待审批' : s.question ? (s.question.options?.length ? '等你选择' : '等你回答') : s.status;
   provider.textContent = s.provider || 'Codex';
   provider.hidden = state.textContent.includes(provider.textContent);
   state.className = s.question ? 'waiting' : s.error ? 'failed' : s.busy ? 'working' : s.ready ? 'ready' : '';
@@ -673,11 +824,18 @@ receive(s => {
     // A cancelled or stale command has no acceptance token. Keep the draft.
     pending = null;
   }
-  path.textContent = path.title = s.provider === 'Antigravity' ? 'Antigravity · 仅对话' : s.policyBlocked ? '目录与权限待确认' : '只读 · '+s.cwd;
+  const capability = s.provider === 'Antigravity' ? '仅对话' : s.policyBlocked ? '权限待核验' :
+    s.access?.current ? '目录写入、联网' : '只读、禁网';
+  path.textContent = path.title = s.policyBlocked ? '目录与权限待确认' : capability + (s.cwd ? ' · ' + s.cwd : '');
+  if (bubble && s.access && !s.question && !s.error) state.textContent += ' · ' + capability;
+  if (sidebar) renderWorkspace(s, capability);
   renderChat(s);
-  renderQuestion(s.question);
-  error.hidden = !s.error;
-  if (s.error !== last?.error) error.textContent = s.error || '';
+  if (s.approval) renderApproval(s.approval);
+  else renderQuestion(s.question);
+  error.hidden = !s.error && !s.reviewChanged;
+  if (s.error !== last?.error || s.reviewChanged !== last?.reviewChanged) {
+    error.textContent = (s.reviewChanged ? '浮窗中的审批已处理或已变化，请重新核对当前内容。' : '') + (s.error || '');
+  }
   renderProgress(s);
   if (bubble && s.editing && !s.activity && !s.plan?.length) progress.hidden = true;
   renderUsage(s.limits, s.limitsStale, s.ready, s.provider, s.tokens);

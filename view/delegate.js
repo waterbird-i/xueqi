@@ -1,6 +1,6 @@
 // The page can request a review. Only the native router owns its recipient,
 // scope and lifetime. Opening or dismissing the window never approves anything.
-export function createCollaboration(row, input, post, add, button, effortName) {
+export function createCollaboration(row, input, post, add, button, effortName, revokeControls) {
   let enabled = false, route, current, catalogKey, review;
   const toggle = button(row, '', () => {
     arm(!enabled);
@@ -28,6 +28,7 @@ export function createCollaboration(row, input, post, add, button, effortName) {
     const heading = add(top, 'strong');
     const refresh = button(top, '刷新模型', () => decide('refresh'), 'link');
     const note = add(dialog, 'p');
+    const revoke = add(dialog, 'div', '', 'scope-actions');
     const fields = add(dialog, 'div', '', 'review-fields');
     const model = add(fields, 'select');
     model.ariaLabel = '协作模型';
@@ -82,9 +83,11 @@ export function createCollaboration(row, input, post, add, button, effortName) {
     };
     function update(fresh) {
       const d = current.delegation;
+      revokeControls(revoke, current);
       if (fresh) {
         heading.textContent = current.provider+' → '+d.name;
-        note.textContent = '确认交给 '+d.name+' 独立审阅？将使用其账号额度，随后由 '+current.provider+' 汇总。';
+        const limits = d.target === 'codex' ? '只读、禁网' : '仅对话';
+        note.textContent = d.name+' 协作方'+limits+'。将使用其账号额度，随后由 '+current.provider+' 汇总。';
         task.value = d.task;
         catalogKey = undefined;
       }
