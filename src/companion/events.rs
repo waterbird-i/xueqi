@@ -4,6 +4,7 @@ use super::{
     idle::Idle,
     jump::{drag_floor, safe_foot},
     motion::{SCALE, unit},
+    swing::Swing,
 };
 use crate::{
     geometry::{Point, Rect},
@@ -41,6 +42,8 @@ pub struct Air {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Events {
     pub grab: Option<Grab>,
+    #[serde(skip)]
+    pub(crate) swing: Option<Swing>,
     pub perch: Option<super::perch::Perch>,
     pub air: Option<Air>,
     pub current: Option<Action>,
@@ -52,6 +55,7 @@ pub struct Events {
 impl Events {
     pub fn reset(&mut self) {
         self.grab = None;
+        self.swing = None;
         self.perch = None;
         self.air = None;
         self.current = None;
@@ -60,6 +64,7 @@ impl Events {
         self.idle_at = None;
     }
     pub fn play(&mut self, name: Clip) {
+        self.swing = None;
         self.current = Some(Action { name, elapsed: 0. });
         self.idle = Idle::Blink;
         self.idle_at = None;
@@ -86,15 +91,33 @@ impl Companion {
         }
         let x = self.x(g);
         let y = self.y(g);
-        let left = (x + if self.dir > 0. { b.left } else { -b.right } * SCALE).floor() - 6.;
-        let right = (x + if self.dir > 0. { b.right } else { -b.left } * SCALE).ceil() + 6.;
-        let top = (y + b.top * SCALE).floor() - 6.;
-        let bottom = (y + b.bottom * SCALE).ceil() + 6.;
+        let left = x + if self.dir > 0. { b.left } else { -b.right } * SCALE;
+        let right = x + if self.dir > 0. { b.right } else { -b.left } * SCALE;
+        let top = y + b.top * SCALE;
+        let bottom = y + b.bottom * SCALE;
+        // 画笔回传的是旋转前的纹理轮廓。松手到落地之间，半空再抓要命中旋转后的位置。
+        let (left, top, right, bottom) = if let Some(swing) = self.events.swing {
+            let rotation = swing.rotation(Point::new(x, y), self.dir);
+            let center = rotation.apply((left + right) / 2., (top + bottom) / 2.);
+            let (s, c) = rotation.angle.sin_cos();
+            let (w, h) = ((right - left) / 2., (bottom - top) / 2.);
+            let dx = w * c.abs() + h * s.abs();
+            let dy = w * s.abs() + h * c.abs();
+            (center.x - dx, center.y - dy, center.x + dx, center.y + dy)
+        } else {
+            (left, top, right, bottom)
+        };
+        let bottom = bottom.ceil() + 6.;
         let bottom = self
             .events
             .perch
             .map_or(bottom, |p| bottom.min(p.ledge.floor()));
-        Some(Rect::edges(left, top, right, bottom))
+        Some(Rect::edges(
+            left.floor() - 6.,
+            top.floor() - 6.,
+            right.ceil() + 6.,
+            bottom,
+        ))
     }
     pub fn target(&self, g: &Roof, cursor: Option<Point>) -> Option<Target> {
         let cursor = cursor?;
@@ -146,7 +169,9 @@ impl Companion {
                 y: grab.foot,
                 ..Default::default()
             });
+            let swing = Swing::new(grab, g.x, self.dir, self.events.swing);
             self.events.play(Clip::Drag);
+            self.events.swing = Some(swing);
         }
         self.lx = (grab.lx + dx).min(g.w - 26.).max(26.);
         self.goal = self.lx;
@@ -191,6 +216,10 @@ impl Companion {
                 self.walk_at = self.walk_at.max(self.time + Clip::Fall.duration() + 1.);
                 return true;
             }
+        }
+        if let Some(swing) = &mut self.events.swing {
+            swing.advance(dt, self.events.grab.map(|_| self.lx));
+            return true;
         }
         if let Some(a) = &mut self.events.current {
             let clip = a.name;

@@ -5,6 +5,7 @@ pub mod jump;
 pub mod motion;
 mod perch;
 pub mod reaction;
+mod swing;
 
 use crate::{
     geometry::Point,
@@ -524,8 +525,12 @@ impl Companion {
             let mut pose = if a.name == clips::Clip::Idle {
                 self.events.idle.pose(a.elapsed)
             } else {
+                let mut frame = a.name.frame(a.elapsed);
+                if a.name == clips::Clip::Drag && self.events.swing.is_some() {
+                    frame.index = swing::Swing::FRAME;
+                }
                 Pose {
-                    original: Some(a.name.frame(a.elapsed)),
+                    original: Some(frame),
                     ..Pose::idle(0.)
                 }
             };

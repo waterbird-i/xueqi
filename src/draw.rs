@@ -172,6 +172,7 @@ impl Actors {
                 0.48 - pose.air * 0.009,
             );
         }
+        let first = self.sprites.len();
         self.square(
             "inkHead",
             Point::new(x, y - 90. * SCALE),
@@ -202,6 +203,15 @@ impl Actors {
         }
         if self.festive {
             self.ink_hat(&pose, x, y, dir);
+        }
+        if let Some(swing) = d.events.swing {
+            let rotation = swing.rotation(Point::new(x, y), dir);
+            for sprite in &mut self.sprites[first..] {
+                let at = rotation.apply(sprite.x, sprite.y);
+                sprite.x = at.x;
+                sprite.y = at.y;
+                sprite.angle += rotation.angle;
+            }
         }
         self.pose = Some(pose);
     }
