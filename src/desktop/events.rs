@@ -348,16 +348,21 @@ impl Desktop {
         // 隐藏、重建及退出时拒绝有副作用的面板请求。初始化列表和画笔回执不受影响。
         if (matches!(
             kind,
-            "set" | "action" | "hide" | "quit" | "choose" | "style"
+            "set" | "action" | "hide" | "quit" | "choose" | "style" | "appearance"
         ) || (kind == "folders" && v["op"] != "list"))
             && (!self.panel.shown || !self.panel.mounted || self.life.farewell.is_some())
         {
+            // 预览先于写盘更新，面板恰好收起时也要回传实际生效的值。
+            if kind == "appearance" {
+                self.reply_bot_appearance(&v);
+            }
             return Ok(());
         }
         match kind {
             "ready" => {
                 let mut init = self.panel.init(&self.store, wall_ms());
                 init["botAvailable"] = json!(self.lab.is_none());
+                init["appearance"] = self.bot_appearance();
                 init["update"] = self.updater.status();
                 init["announceUpdate"] = json!(std::mem::take(&mut self.panel.announce_update));
                 self.panel_send(init);
@@ -369,6 +374,7 @@ impl Desktop {
                 self.report("mounted", json!({}));
             }
             "position" => self.panel.remember(v),
+            "appearance" => self.change_bot_appearance(&v),
             "preview" => {
                 self.panel.book(&v, &self.store);
                 self.report("preview", v);
@@ -380,6 +386,7 @@ impl Desktop {
             }
             "action" => match v["name"].as_str() {
                 Some("bot") if self.lab.is_none() => self.open_bot(),
+                Some("botWorkspace") if self.lab.is_none() => self.open_bot_workspace(),
                 Some(name) if name.starts_with("update-") => {
                     self.command(name, PanelSource::PanelButton)?
                 }
@@ -590,6 +597,7 @@ impl Desktop {
                     self.panel_send(json!({"kind":"drop","grant":grant,"x":p.x,"y":p.y}));
                 }
             }
+            Event::Attachments(ticket, paths) => self.bot_attachments(ticket, paths),
             Event::Picked(ticket, paths) => {
                 if self.panel.picked(ticket) {
                     let grant = self.folder_grant(&paths);

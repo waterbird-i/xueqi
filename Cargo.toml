@@ -1,10 +1,13 @@
 [package]
 name = "xueqi-rust"
-version = "0.3.9"
+version = "0.3.10"
 edition = "2024"
 rust-version = "1.94"
 description = "雪栖 · 透明桌面雪景和互动伙伴"
 license = "MIT"
+
+[features]
+dodo-react = []
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -18,7 +18,7 @@ typedef struct { double x, y; } XPoint;
 extern void xq_native(uint32_t type, ID identifier, double x, double y, const char *text);
 extern uint8_t xq_bot_role(ID key);
 enum { XQChat = 1, XQBubble = 2 };
-enum { Web = 1, Lost, Command, Blur, Screen, Sleep, Wake, Down, Move, Up, Cancel, Pulse, Drop, Picked, Snapshot, Hover, Hide };
+enum { Web = 1, Lost, Command, Blur, Screen, Sleep, Wake, Down, Move, Up, Cancel, Pulse, Drop, Picked, Snapshot, Hover, Hide, Attachments };
 // Command 的编号字段与 platform/mac.rs 对齐，只记录命令来源，不记录键值或其他窗口。
 enum { FromTray = 1, FromTrayMenu, FromAppMenu, FromShortcut, FromTermination };
 static double primaryHeight;
@@ -113,6 +113,10 @@ static void pathsEvent(uint32_t type, ID ticket, NSArray<NSURL *> *urls, double 
     if (self.botID && self.keyWindow &&
         (event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask) == NSEventModifierFlagCommand) {
         NSString *key = event.charactersIgnoringModifiers.lowercaseString;
+        if (!self.bubble && [key isEqualToString:@"m"]) {
+            [self miniaturize:nil];
+            return YES;
+        }
         if ([key isEqualToString:@"w"]) {
             xq_native(Hide, self.botID, 0, 0, NULL);
             return YES;
@@ -127,6 +131,13 @@ static void pathsEvent(uint32_t type, ID ticket, NSArray<NSURL *> *urls, double 
     return [super performKeyEquivalent:event];
 }
 @end
+
+bool xq_chat_mini(ID key, bool minimize) {
+    XQPanel *win = (XQPanel *)surfaces[@(key)];
+    if (!win || win.botID != key || win.bubble) return false;
+    if (minimize && win.visible && !win.attachedSheet) [win miniaturize:nil];
+    return win.miniaturized;
+}
 
 void xq_move_chat(ID key) {
     XQPanel *win = (XQPanel *)surfaces[@(key)];
@@ -532,6 +543,14 @@ static XQBridge *bridge;
         return NO;
     }
     return YES;
+}
+- (void)windowDidDeminiaturize:(NSNotification *)n {
+    XQPanel *win = n.object;
+    if (!win.botID || win.bubble || win != surfaces[@(win.botID)] || !win.visible || inMenu) return;
+    // 最小化与还原是异步的，动画结束前的 makeKey 请求可能被系统忽略。
+    [NSApp activateIgnoringOtherApps:YES];
+    [win makeKeyAndOrderFront:nil];
+    [win makeFirstResponder:pages[@(win.botID)]];
 }
 - (void)windowDidResignKey:(NSNotification *)n {
     if (n.object == surfaces[@0]) forgetPanelFocus();
@@ -982,8 +1001,14 @@ void xq_create(ID key, ID screen, XRect bounds, const char *html) {
     if (role) {
         win.botID = key;
         win.bubble = role == XQBubble;
-        win.level = NSScreenSaverWindowLevel + 2;
-        win.movable = role == XQChat;
+        if (win.bubble) {
+            win.level = NSScreenSaverWindowLevel + 2;
+        } else {
+            win.level = NSNormalWindowLevel;
+            win.collectionBehavior = NSWindowCollectionBehaviorMoveToActiveSpace;
+            win.styleMask |= NSWindowStyleMaskMiniaturizable;
+            win.movable = YES;
+        }
         win.delegate = bridge;
         win.contentView = page;
         win.ignoresMouseEvents = NO;
@@ -1125,6 +1150,10 @@ void xq_show(ID key, XRect bounds, bool visible, bool focus, XQRequest request) 
             [win orderOut:nil];
             return;
         }
+        if (!win.bubble && win.miniaturized) {
+            if (!focus) return;
+            [win deminiaturize:nil];
+        }
         if (!NSEqualRects(win.frame,cocoa(bounds))) [win setFrame:cocoa(bounds) display:NO];
         // 浮窗只在点入编辑器时主动取焦。调整尺寸时保留已有的输入焦点。
         win.acceptsKey = !win.bubble || focus || win.keyWindow;
@@ -1133,7 +1162,7 @@ void xq_show(ID key, XRect bounds, bool visible, bool focus, XQRequest request) 
             if (!win.bubble) [NSApp activateIgnoringOtherApps:YES];
             [win makeKeyAndOrderFront:nil];
             [win makeFirstResponder:pages[@(key)]];
-        } else {
+        } else if (win.bubble || !win.visible) {
             [win orderFrontRegardless];
         }
         return;
@@ -1402,25 +1431,35 @@ bool xq_login(bool enabled) {
 void xq_cancel_picker(void) {
     if (currentPicker && choosing) [currentPicker cancel:nil];
 }
-void xq_choose(ID ticket) {
-    if (choosing || lab) { pathsEvent(Picked,ticket, @[],0,0); return; }
+static void choosePaths(ID ticket, ID owner, uint8_t purpose) {
+    NSPanel *window = surfaces[@(owner)];
+    uint32_t event = owner ? Attachments : Picked;
+    if (choosing || lab || !window.visible || (owner && xq_bot_role(owner) != XQChat)) {
+        pathsEvent(event,ticket,@[],0,0);
+        return;
+    }
     invalidate();
     choosing = YES;
     NSOpenPanel *picker = [NSOpenPanel openPanel];
     currentPicker = picker;
-    picker.title = @"选择要更换图标的文件夹";
-    picker.prompt = @"更换图标";
-    picker.canChooseDirectories = YES;
+    if (!picker) { choosing = NO; pathsEvent(event,ticket,@[],0,0); return; }
+    picker.title = purpose == 3 ? @"选择项目文件夹" : purpose == 2 ? @"引用文件夹" :
+        owner ? @"添加文本或图片到当前对话" : @"选择要更换图标的文件夹";
+    picker.prompt = purpose == 3 ? @"选择项目" : purpose == 2 ? @"添加引用" : owner ? @"添加附件" : @"更换图标";
+    picker.canChooseDirectories = purpose != 1;
     picker.resolvesAliases = NO;
-    picker.canChooseFiles = NO;
-    picker.allowsMultipleSelection = YES;
-    picker.canCreateDirectories = YES;
-    [picker beginSheetModalForWindow:surfaces[@0] completionHandler:^(NSModalResponse result) {
+    picker.canChooseFiles = purpose == 1;
+    picker.allowsMultipleSelection = purpose <= 1;
+    picker.canCreateDirectories = !owner;
+    [picker beginSheetModalForWindow:window completionHandler:^(NSModalResponse result) {
         choosing = NO;
         currentPicker = nil;
-        pathsEvent(Picked,ticket, result == NSModalResponseOK ? picker.URLs : @[],0,0);
+        BOOL accepted = result == NSModalResponseOK && surfaces[@(owner)] == window && window.visible;
+        pathsEvent(event,ticket,accepted ? picker.URLs : @[],0,0);
     }];
 }
+void xq_choose(ID ticket) { choosePaths(ticket,0,0); }
+void xq_attach(ID ticket, ID owner, uint8_t purpose) { choosePaths(ticket,owner,purpose); }
 
 // 只对本进程拥有的 NSWindow 派发程序事件，不改变系统光标，不发送全局事件。
 @interface XQTest : NSView

@@ -1,7 +1,7 @@
 // The page can request a review. Only the native router owns its recipient,
 // scope and lifetime. Opening or dismissing the window never approves anything.
 export function createCollaboration(row, input, post, add, button, effortName, revokeControls) {
-  let enabled = false, route, current, catalogKey, review;
+  let enabled = false, route, current, catalogKey, review, reviewId;
   const toggle = button(row, '', () => {
     arm(!enabled);
     input.focus();
@@ -23,7 +23,10 @@ export function createCollaboration(row, input, post, add, button, effortName, r
     const dialog = add(document.body, 'dialog', '', 'review');
     dialog.id = 'delegateReview';
     dialog.ariaLabel = '确认跨服务协作';
-    dialog.oncancel = e => e.preventDefault();
+    dialog.oncancel = e => {
+      e.preventDefault();
+      if (current.delegation?.direct) decide('decline');
+    };
     const top = add(dialog, 'div', '', 'review-top');
     const heading = add(top, 'strong');
     const refresh = button(top, '刷新模型', () => decide('refresh'), 'link');
@@ -53,6 +56,7 @@ export function createCollaboration(row, input, post, add, button, effortName, r
       const {action, route, delegation:d} = current;
       if (decision === 'stop') return post({kind:'stop', action, route});
       const packet = {kind:'delegate',id:d.id,decision,route,action};
+      if (decision === 'levels') packet.model = model.value;
       if (decision === 'approve') {
         packet.choice = {provider:d.target,model:model.value,effort:effort.value};
         packet.text = task.value.trim();
@@ -67,8 +71,9 @@ export function createCollaboration(row, input, post, add, button, effortName, r
       status.textContent = d.loading ? '正在读取协作模型…' : d.error ||
         (!model.value ? '没有可用模型，请检查登录后刷新' : invalid ? '任务内容须为 1 至 4000 字' :
           '请移除敏感信息。仅发送框内任务，结果会回到当前对话。');
-      approve.disabled = invalid || !model.value || !!d.loading;
+      approve.disabled = invalid || !model.value || !!d.loading || (d.target === 'pi' && !d.checked?.includes(model.value));
       refresh.disabled = !!d.loading;
+      model.disabled = !!d.loading;
     }
     task.oninput = validate;
     model.onchange = () => {
@@ -79,24 +84,34 @@ export function createCollaboration(row, input, post, add, button, effortName, r
       }
       effort.hidden = !m?.efforts.length;
       effort.value = m?.default || '';
+      const d = current.delegation;
+      if (m && d.target === 'pi' && !d.checked?.includes(m.id) && !d.loading) decide('levels');
       validate();
     };
     function update(fresh) {
       const d = current.delegation;
-      revokeControls(revoke, current);
+      revoke.hidden = !!d.direct;
+      if (!d.direct) revokeControls(revoke, current);
       if (fresh) {
-        heading.textContent = current.provider+' → '+d.name;
+        dialog.ariaLabel = d.direct ? '确认委派给 '+d.name : '确认跨服务协作';
+        heading.textContent = d.direct ? '委派给 '+d.name : current.provider+' → '+d.name;
         const limits = d.target === 'codex' ? '只读、禁网' : '仅对话';
-        note.textContent = d.name+' 协作方'+limits+'。将使用其账号额度，随后由 '+current.provider+' 汇总。';
-        task.value = d.task;
+        note.textContent = d.direct ? d.name+' · '+limits+'。只发送下方文字，不附带历史、附件或会话权限。将使用该服务的额度。' :
+          d.name+' 协作方'+limits+'。将使用其账号额度，随后由 '+current.provider+' 汇总。';
+        document.getElementById('delegateStop').hidden = !!d.direct;
+        document.getElementById('delegateDecline').textContent = d.direct ? '取消' : '仅用当前模型';
+        approve.textContent = d.direct ? '确认委派' : '确认发送';
+        task.value = d.direct ? input.value : d.task;
+        task.placeholder = '写下要委派的独立任务…';
         catalogKey = undefined;
       }
-      const key = JSON.stringify(d.models);
+      const key = JSON.stringify([d.models,d.checked,d.loading]);
       if (key !== catalogKey) {
         catalogKey = key;
+        const keep = !fresh && d.models.find(m => m.id === model.value);
         model.replaceChildren();
         for (const m of d.models) add(model, 'option', m.name).value = m.id;
-        model.value = (d.models.find(m => m.preferred) || d.models[0])?.id || '';
+        model.value = (keep || d.models.find(m => m.preferred) || d.models[0])?.id || '';
         model.onchange();
       }
       validate();
@@ -105,9 +120,10 @@ export function createCollaboration(row, input, post, add, button, effortName, r
     return {dialog, update};
   }
   function render(s) {
-    const fresh = current?.delegation?.id !== s.delegation?.id;
+    const fresh = reviewId !== s.delegation?.id;
+    reviewId = s.delegation?.id;
     current = s;
-    toggle.hidden = s.canCollaborate == null;
+    toggle.hidden = !s.canCollaborate;
     toggle.disabled = !s.canCollaborate || s.busy || !s.ready || !!s.question;
     if (enabled && (toggle.disabled || route !== s.route)) arm(false);
     route = s.route;
@@ -115,7 +131,7 @@ export function createCollaboration(row, input, post, add, button, effortName, r
       toggle.ariaPressed = 'false';
       toggle.textContent = '⇄ 协作';
     }
-    const peer = s.provider === 'Antigravity' ? 'Codex' : 'Antigravity';
+    const peer = s.provider === 'Antigravity' ? 'Codex' : 'Pi';
     toggle.title = toggle.ariaLabel =
       '仅本条消息允许请求 '+peer+' 协作，跨服务发送前由你确认';
     if (s.delegation) {

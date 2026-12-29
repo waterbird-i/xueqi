@@ -103,7 +103,8 @@ pub(crate) fn bot(bubble: bool) -> String {
     let css = concat!(
         include_str!("../view/bot.css"),
         include_str!("../view/effort.css"),
-        include_str!("../view/delegate.css")
+        include_str!("../view/delegate.css"),
+        include_str!("../view/composer.css")
     );
     let icon = image("png", include_bytes!("../assets/dodo/idle.png"));
     let provider_icons = if bubble {
@@ -120,9 +121,45 @@ pub(crate) fn bot(bubble: bool) -> String {
     let mut out = format!(
         r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">{CSP}<style>{css}{provider_icons}</style></head><body class="{mode}"><header><img alt="dodo" src="{icon}"><div id="title">雪栖 · dodo</div><button id="close" title="收起">×</button></header>{START}"#
     );
-    script!(&mut out, "bridge.js", "effort.js", "delegate.js", "bot.js");
+    // 先运行 npm --prefix ui/dodo run build。产物已打包，不能再按源码行处理。
+    #[cfg(feature = "dodo-react")]
+    if !bubble {
+        out.push_str(include_str!("../target/dodo-ui/progress.js"));
+    }
+    script!(
+        &mut out,
+        "bridge.js",
+        "effort.js",
+        "delegate.js",
+        "composer.js",
+        "bot.js"
+    );
     out.push_str("</script></body></html>");
     out
+}
+
+#[test]
+fn bot_pages_are_offline_and_only_chat_can_load_react() {
+    for bubble in [false, true] {
+        let html = bot(bubble);
+        let bytes = (html.encode_utf16().count() + 1) * 2;
+        eprintln!("bubble={bubble}, HTML: {bytes} bytes including UTF-16 terminator");
+        assert!(bytes < 2 * 1024 * 1024);
+        assert_eq!(html.matches(CSP).count(), 1);
+        assert_eq!(html.matches(START).count(), 1);
+        assert_eq!(html.matches("<script ").count(), 1);
+        assert_eq!(html.to_ascii_lowercase().matches("</script").count(), 1);
+        assert_eq!(
+            html.contains("var xqProgress="),
+            cfg!(feature = "dodo-react") && !bubble
+        );
+        for forbidden in [
+            "unsafe-eval", "eval(", "fetch(", "XMLHttpRequest", "require(", "import ",
+            "src=\"http", "src=\"./",
+        ] {
+            assert!(!html.contains(forbidden), "外部依赖或动态执行: {forbidden}");
+        }
+    }
 }
 
 #[test]
@@ -162,7 +199,11 @@ pub fn panel(isolated: bool) -> String {
             out.push_str(CSP)
         } else if line.starts_with("<link rel=") {
             out.push_str("<style>");
-            out.push_str(&css);
+            out.push_str(if line.contains("./effort.css") {
+                include_str!("../view/effort.css")
+            } else {
+                &css
+            });
             out.push_str("</style>");
         } else if line.starts_with("<script ") {
             out.push_str(START);
@@ -172,7 +213,7 @@ pub fn panel(isolated: bool) -> String {
             out.push_str("window.xqOriginals=");
             out.push_str(&images.to_string());
             out.push_str(";\n");
-            script!(&mut out, "labels.mjs", "folderArt.js", "book.js");
+            script!(&mut out, "labels.mjs", "folderArt.js", "book.js", "effort.js");
             if isolated {
                 script!(&mut out, "lab.js");
             }

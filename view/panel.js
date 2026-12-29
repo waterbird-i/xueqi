@@ -2,6 +2,7 @@ import { STYLES, drawFolderIcon, renderIconSet } from './folderArt.js';
 import { words, formatInterval, formatCountdown, formatResumeTime, restoreMessage, weatherStatus } from './labels.mjs';
 import { compendium } from './book.js';
 import { post, receive } from './bridge.js';
+import { createEffortSettings } from './effort.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -34,6 +35,18 @@ let stats = null;
 let styleId = STYLES[0].id;
 let PLOW_STEPS;
 let shown = false;
+const modelAppearance = $('#modelAppearance');
+let appearanceTicket = 0;
+const effortSettings = createEffortSettings($('.effort-panel', modelAppearance), $('#effortStyleName'), value => {
+  post({kind:'appearance', ticket:++appearanceTicket, value});
+});
+function showEffortPreview() {
+  effortSettings.show(shown && modelAppearance.open && $('[data-view=settings]').classList.contains('on'));
+}
+modelAppearance.addEventListener('toggle', () => {
+  showEffortPreview();
+  if (modelAppearance.open) modelAppearance.scrollIntoView({block:'nearest'});
+});
 
 function paintSky(canvas, dots) {
   const w = canvas.clientWidth, h = canvas.clientHeight, ratio = window.devicePixelRatio || 1;
@@ -83,6 +96,7 @@ function selectTab(idx) {
   });
   if (cur !== idx) moveInk();
   book.show(b.dataset.tab === 'book');
+  showEffortPreview();
   publishDropZone();
 }
 tabs.forEach((b, idx) => b.addEventListener('click', () => {
@@ -434,6 +448,7 @@ receive((packet, parseMs) => {
   const start = performance.now();
   switch (packet.kind) {
     case 'init':
+      $('#workspaceEntry').hidden = !packet.botAvailable;
       if (packet.botAvailable && !$('#botEntry')) {
         const button = document.createElement('button');
         button.id = 'botEntry';
@@ -443,6 +458,7 @@ receive((packet, parseMs) => {
         $('.top .brand').after(button);
       }
       document.body.classList.add(packet.windows ? 'win' : 'mac');
+      effortSettings.setStyle(packet.appearance);
       PLOW_STEPS = packet.intervals;
       styleId = STYLES.some(s => s.id === packet.style) ? packet.style : STYLES[0].id;
       $('#ver').textContent = 'v' + packet.version + ' · waterbird-i';
@@ -471,6 +487,9 @@ receive((packet, parseMs) => {
       runtime = packet.runtime;
       render();
       break;
+    case 'appearance':
+      if (packet.ticket === appearanceTicket) effortSettings.setStyle(packet.value);
+      break;
     case 'notice':
       toast(packet.text);
       break;
@@ -488,6 +507,7 @@ receive((packet, parseMs) => {
       if (!packet.value) rememberPosition();
       shown = packet.value;
       book.visible(shown);
+      showEffortPreview();
       if (shown) {
         const shell = $('#shell');
         shell.classList.remove('enter');

@@ -9,9 +9,10 @@ const source = name => readFileSync(new URL('../view/' + name, import.meta.url),
 const bundle = source('bridge.js').replace(/^export /gm, '') + '\n' +
   source('effort.js').replace(/^export /gm, '') + '\n' +
   source('delegate.js').replace(/^export /gm, '') + '\n' +
+  source('composer.js').replace(/^export /gm, '') + '\n' +
   source('bot.js').replace(/^import .*;$/gm, '');
 
-function page(bubble = false) {
+function page(bubble = false, clock = {}) {
   const ids = new Map(), events = [];
   class Element {
     constructor(tag) {
@@ -24,6 +25,7 @@ function page(bubble = false) {
       this.clientHeight = this.scrollHeight = 300;
     }
     set id(id) { ids.set(id, this); }
+    setAttribute(name, value) { this[name === 'class' ? 'className' : name] = value; }
     append(...nodes) {
       for (const node of nodes) {
         this.children = this.children.filter(child => child !== node);
@@ -32,6 +34,8 @@ function page(bubble = false) {
     }
     contains(node) { return this === node || this.children.some(child => child.contains(node)); }
     cloneNode() { return new Element(this.tag); }
+    setPointerCapture(id) { this.captured = id; }
+    hasPointerCapture(id) { return this.captured === id; }
     replaceChildren(...nodes) { this.children = nodes; }
     querySelectorAll(tag) {
       return this.children.flatMap(el => [
@@ -56,6 +60,7 @@ function page(bubble = false) {
   body.append(header);
   const document = {
     body, createElement: tag => new Element(tag), getElementById: $,
+    createElementNS: (_, tag) => new Element(tag),
     querySelector: tag => body.querySelectorAll(tag)[0],
   };
   const webview = {
@@ -64,7 +69,8 @@ function page(bubble = false) {
   };
   const window = { addEventListener() {}, chrome: { webview } };
   class ResizeObserver { observe() {} }
-  runInNewContext(bundle, { window, document, performance, ResizeObserver, innerHeight:680, innerWidth:640 });
+  const context = { window, document, performance, ResizeObserver, innerHeight:680, innerWidth:640, ...clock };
+  runInNewContext(bundle, context);
   assert.deepEqual(events.shift(), { kind: 'ready' });
   const render = (extra = {}) => {
     const state = { ready: true, busy: false, status: '就绪', messages: [], cwd: 'test', ...extra };
@@ -72,7 +78,7 @@ function page(bubble = false) {
     assert.deepEqual(events.filter(e => e.kind === 'error'), []);
   };
   const input = body.querySelectorAll('textarea')[0];
-  return { $, events, document, input, render };
+  return { $, events, document, input, render, settings:context.createEffortSettings };
 }
 function enter(el, extra = {}) {
   el.onkeydown({ key: 'Enter', preventDefault() {}, ...extra });
@@ -205,8 +211,8 @@ test('recovery, connecting and active turns do not offer a sample or send on Ent
   assert.deepEqual(events, [{kind:'retry'}]);
   assert.equal(input.value, '保留草稿');
   render({ ready:true, canNew:true });
-  assert.equal($('stream').querySelectorAll('button').length, 1);
-  assert.ok($('sample').disabled);
+  assert.equal($('stream').querySelectorAll('button').length, 0);
+  assert.equal($('sample'),undefined);
 });
 
 test('a double-click on reconnect or stop cannot send a draft as the action changes', () => {
@@ -350,16 +356,15 @@ test('active plans, interrupted work, real limit windows, stale refresh and retr
   assert.equal(events.pop().kind, 'retry');
 });
 
-test('the sample never sends automatically or replaces a draft, and Enter repeats are ignored', () => {
+test('welcome has no sample or quota message, and Enter repeats are ignored', () => {
   const { $, events, input, document, render } = page();
   render();
   assert.equal(document.activeElement, input);
   assert.ok($('send').disabled);
-  $('sample').click();
-  assert.match(input.value, /dodo_choose/);
+  assert.equal($('sample'),undefined);
+  assert.equal($('stream').querySelectorAll('small').length,0);
   input.value = 'draft';
   input.oninput();
-  $('sample').click();
   enter(input, { repeat:true });
   assert.equal(input.value, 'draft');
   assert.equal(events.length, 0);
@@ -537,10 +542,11 @@ const modelState = () => ({
       {id:'second',name:'Second',default:'medium',efforts:['medium']},
     ]},
     antigravity:{models:[{id:'single',name:'Fixed',default:'',efforts:[]}]},
+    pi:{checked:['demo/one'],models:[{id:'demo/one',name:'Demo',default:'high',efforts:['low','high']}]},
     selected:null, locked:false,
   },
 });
-test('chat picker cancels without changing the draft and routes the next send after apply',()=>{
+test('chat picker only browses tabs, preserves the draft and commits effort without Apply',()=>{
   const { $, render, events, input, document }=page();
   const s={...modelState(),editing:false};
   const closed={...s,picking:false,picker:{selected:null,locked:false}};
@@ -557,7 +563,11 @@ test('chat picker cancels without changing the draft and routes the next send af
   render(s);
   const dialog=document.querySelector('dialog');
   assert.ok(dialog.open && !$('modelSheet').hidden);
-  $('modelList').children[1].click();
+  assert.equal($('applyModel'),undefined);
+  assert.equal($('effortSettings'),undefined);
+  assert.ok(!$('modelSheet').children.some(el=>['sheet-foot','sheet-title'].includes(el.className)));
+  $('service-antigravity').click();
+  assert.ok($('tiers').hidden);
   enter(input);
   document.onkeydown({key:'Escape'});
   assert.deepEqual(events.splice(0),[{kind:'picker',open:false}]);
@@ -568,9 +578,15 @@ test('chat picker cancels without changing the draft and routes the next send af
   assert.equal($('modelList').children[0].ariaPressed,'true');
   $('tiers').querySelectorAll('button')[1].click();
   assert.equal($('tiers').querySelectorAll('small')[0].textContent,'High');
-  $('applyModel').click();
   const choice={provider:'codex',model:'first',effort:'high'};
   assert.deepEqual(events.shift(),{kind:'selectModel',route:0,action:5,choice});
+  const edited={...s,route:1,picker:{...s.picker,selected:choice,name:'First'}};
+  const tier=$('tiers').querySelectorAll('button')[1];
+  render(edited);
+  assert.ok(dialog.open && !$('modelSheet').hidden);
+  assert.equal($('tiers').querySelectorAll('button')[1],tier);
+  $('modelList').children[0].click();
+  assert.deepEqual(events.shift(),{kind:'picker',open:false});
   render({...closed,route:1,picker:{selected:choice,name:'First',locked:false}});
   assert.match($('modelTrigger').title,/First.*High/);
   assert.equal(events.length,0);
@@ -581,41 +597,302 @@ test('chat picker cancels without changing the draft and routes the next send af
   render({...closed,...busy,picker:{locked:true}});
   assert.ok($('modelTrigger').disabled && !dialog.open);
 });
-test('bubble switches tiers by model and never auto-sends',()=>{
+test('hover shows only user queries and workspace names without opening a second editor', () => {
+  const { $, render, events, input, document } = page(true);
+  const recent = [{user:'第一问',workspace:'雪栖'}, {user:'<img src=x>',workspace:null}, {user:'第三问',workspace:'xueqi'}];
+  const s = {...modelState(), ...busy, picking:false, editing:false, previewOnly:true, recent,
+    limits:{primary:{usedPercent:15},secondary:{usedPercent:60}}};
+  input.value = '未发送的草稿';
+  render(s);
+  assert.ok($('composer').hidden && $('open').hidden && $('progress').hidden);
+  assert.ok(document.querySelector('header').hidden);
+  assert.equal($('title').textContent, '');
+  assert.equal(document.activeElement, undefined);
+  assert.deepEqual($('usage').querySelectorAll('meter').map(m => m.value), [85]);
+  assert.deepEqual($('recent').querySelectorAll('span').map(n => n.textContent),
+    ['第一问','<img src=x>','第三问']);
+  assert.deepEqual($('recent').querySelectorAll('small').map(n => n.textContent), ['雪栖','无项目','xueqi']);
+  assert.equal($('recent').querySelectorAll('b').length,0);
+  assert.equal($('recent').querySelectorAll('img').length, 0);
+  render({...s, recent:[{user:'第三问',workspace:'xueqi'}], provider:'Pi', tokens:42});
+  assert.equal($('recent').children.length, 1);
+  assert.match($('usage').querySelectorAll('span')[0].textContent, /42 tokens/);
+  render({...s, busy:false, recent:[], limits:null});
+  assert.ok($('recent').hidden && !$('progress').hidden);
+  assert.equal($('recent').children.length, 0);
+  assert.match($('usage').querySelectorAll('span')[0].textContent, /暂不可用/);
+  assert.deepEqual(events, []);
+  render({...s, previewOnly:false});
+  assert.ok(!$('composer').hidden && !$('open').hidden && !$('recent').hidden);
+  assert.ok($('composer').contains($('open')) && $('composer').contains($('close')));
+  $('prompt').click();
+  assert.deepEqual(events.shift(), {kind:'compose'});
+  render({...s, previewOnly:false, editing:true, messages:[{role:'user',text:'完整提问'}]});
+  assert.ok(!document.querySelector('header').hidden && document.querySelector('header').contains($('open')));
+  assert.ok($('recent').hidden && !$('composer').hidden);
+  assert.equal($('stream').children[0].textContent, '完整提问');
+  assert.equal(input.value, '未发送的草稿');
+  render({...s, previewOnly:false, question});
+  assert.ok($('recent').hidden && !$('question').hidden);
+  assert.deepEqual(events, []);
+});
+test('recent rows open exactly the selected chat, even with the workbench visible', () => {
+  const { $, render, events } = page(true);
+  const recent = [{id:3,user:'同名'}, {id:1,user:'同名'}];
+  const state = {...modelState(),chatId:3,editing:false,picking:false,recent};
+  const rows = () => $('recent').querySelectorAll('button');
+  render({...state,previewOnly:true});
+  const stale = rows()[1];
+  stale.click();
+  assert.deepEqual(events.shift(),{kind:'openRecent',id:1,route:0,action:5});
+  render({...state,...busy,action:6});
+  stale.click();
+  rows()[1].click();
+  assert.deepEqual(events,[]);
+  rows()[0].click(0);
+  assert.deepEqual(events.shift(),{kind:'openRecent',id:3,route:0,action:6});
+  render({...state,route:1,action:7});
+  rows()[1].click();
+  assert.deepEqual(events.shift(),{kind:'openRecent',id:1,route:1,action:7});
+});
+
+test('opening a recent chat focuses the latest reply and isolates unsent workbench drafts', () => {
+  const { $, render, input, events, document } = page();
+  const messages = [{role:'user',text:'同名'}, {role:'bot',text:'回复'}];
+  render({chatId:1,route:2,action:1,messages});
+  input.value = '第一条草稿';
+  input.oninput();
+  const stream = $('stream');
+  stream.scrollHeight = 950;
+  stream.scrollTop = 20;
+  stream.onscroll();
+  $('workspace').focus();
+  render({chatId:4,route:5,action:2,focusChat:true,messages});
+  assert.equal(input.value,'');
+  assert.equal(document.activeElement,input);
+  assert.equal(stream.scrollTop,950);
+  input.value = '第二条草稿';
+  input.oninput();
+  render({chatId:1,route:6,action:3,focusChat:true,messages});
+  assert.equal(input.value,'第一条草稿');
+  assert.deepEqual(events,[]);
+  enter(input);
+  assert.equal(events[0].route,6);
+  assert.equal(events[0].text,'第一条草稿');
+});
+
+test('hover wave prefers the weekly limit, preserves the toggle and flags low remaining quota', () => {
+  const { $, render, events } = page(true);
+  const s = {...modelState(), editing:false, picking:false, recent:[], previewOnly:true,
+    limitsStale:true, limits:{planLabel:'Pro 200',primary:{usedPercent:6,windowDurationMins:300},
+      secondary:{usedPercent:90,windowDurationMins:10080}}};
+  render(s);
+  const usage = $('usage');
+  const values = () => usage.querySelectorAll('meter').map(m => [m.ariaLabel, m.value]);
+  const fill = () => usage.querySelectorAll('div').find(d => d.className.startsWith('quota-fill'));
+  assert.deepEqual(values(), [['每周剩余百分比',10]]);
+  assert.equal(usage.querySelectorAll('span')[0].textContent,'ChatGPT Pro 200');
+  assert.equal(usage.querySelectorAll('small')[0].textContent,'缓存');
+  assert.equal(usage.querySelectorAll('svg').length,2);
+  assert.ok(usage.querySelectorAll('div').some(d => d.className === 'quota-bar low'));
+  const [toggle] = usage.querySelectorAll('button');
+  assert.equal(toggle.textContent,'10%');
+  assert.equal(fill().style.width,'10%');
+  toggle.click();
+  assert.equal(toggle.textContent,'已用 90%');
+  assert.equal(fill().style.width,'90%');
+  assert.deepEqual(values(), [['每周已用百分比',90]]);
+  render({...s, recent:[{user:'hi',bot:null}]});
+  assert.equal(usage.querySelectorAll('button')[0],toggle);
+  render({...s, limitsStale:false, limits:{secondary:{usedPercent:100,windowDurationMins:60}}});
+  assert.deepEqual(values(), [['1 小时已用百分比',100]]);
+  assert.equal(usage.querySelectorAll('small').length,0);
+  assert.equal(usage.querySelectorAll('span').length,0);
+  assert.equal(fill().className,'quota-fill end');
+  usage.querySelectorAll('button')[0].click();
+  assert.deepEqual(values(), [['1 小时剩余百分比',0]]);
+  assert.equal(fill().style.width,'0%');
+  assert.equal(fill().className,'quota-fill end');
+  render({...s, limits:{primary:{usedPercent:0,windowDurationMins:30}}});
+  assert.deepEqual(values(), [['30 分钟剩余百分比',100]]);
+  assert.deepEqual(events,[]);
+});
+test('hover reset countdown stops when hidden and resumes on an identical snapshot', () => {
+  const reset = 1900000000;
+  let now = reset * 1000 - (6*24+17)*3600000 - 2000;
+  let timer;
+  const { $, render, events } = page(true, {
+    Date: class extends Date { static now() { return now; } },
+    setTimeout(fn, delay) { assert.equal(timer, undefined); timer = {fn, delay}; return 1; },
+    clearTimeout(id) { assert.equal(id, 1); timer = undefined; },
+  });
+  const s = {...modelState(), editing:false, picking:false, recent:[],
+    limits:{primary:{usedPercent:36,windowDurationMins:10080,resetsAt:reset}}};
+  const countdown = () => $('usage').querySelectorAll('button').find(b => b.className === 'quota-reset');
+  render(s);
+  assert.equal(countdown().textContent,'6 天 17 小时');
+  assert.match(countdown().title,/重置/);
+  assert.equal(timer.delay,2001);
+  render({kind:'tipHidden'});
+  assert.equal(timer,undefined);
+  assert.equal($('usage').children.length,0);
+  now = reset*1000 - 3725000;
+  render(s);
+  assert.equal(countdown().textContent,'1 小时 2 分钟');
+  const tick = () => { const fn = timer.fn; timer = undefined; fn(); };
+  now = reset*1000 - 30000;
+  tick();
+  assert.equal(countdown().textContent,'不足 1 分钟');
+  now = reset*1000;
+  tick();
+  assert.equal(countdown().textContent,'等待刷新');
+  assert.equal(timer,undefined);
+  now -= 90000;
+  render({...s,limitsStale:true});
+  assert.ok(timer);
+  render({...s,provider:'Pi',tokens:null});
+  assert.equal(timer,undefined);
+  assert.deepEqual(events,[]);
+});
+test('hover refresh queries both values once, including when the workbench is visible', () => {
+  for (const previewOnly of [false, true]) {
+    const timers = new Map();
+    const { $, render, events } = page(true, {
+      setTimeout(fn, delay) { timers.set(fn, delay); return fn; },
+      clearTimeout(fn) { timers.delete(fn); },
+    });
+    const now = Math.floor(Date.now()/1000);
+    const s = {...modelState(), editing:false, picking:false, recent:[], previewOnly,
+      limitsRefreshing:false, limits:{secondary:{usedPercent:36,windowDurationMins:10080,resetsAt:now+91000}}};
+    const usage = $('usage');
+    const reset = () => usage.querySelectorAll('button').find(b => b.className.startsWith('quota-reset'));
+    const result = () => usage.querySelectorAll('small').find(n => n.className === 'quota-result');
+    const refresh = () => {
+      reset().click();
+      reset().click();
+      assert.deepEqual(events.splice(0), [{kind:'refresh', route:0, action:5}]);
+      render({...s, limitsRefreshing:true});
+      assert.ok(reset().disabled && reset().className.includes('refreshing'));
+      assert.equal(reset().textContent,'刷新中…');
+      reset().click();
+      assert.deepEqual(events,[]);
+    };
+    render(s);
+    const oldTitle = reset().title;
+    assert.equal(reset().textContent,'1 天 1 小时');
+    refresh();
+    s.limits.secondary = {usedPercent:42,windowDurationMins:10080,resetsAt:now+190000};
+    render(s);
+    assert.equal(usage.querySelectorAll('meter')[0].value,58);
+    assert.equal(reset().textContent,'2 天 4 小时');
+    assert.notEqual(reset().title,oldTitle);
+    assert.equal(result().textContent,'已更新');
+    refresh();
+    render(s);
+    assert.equal(result().textContent,'已是最新');
+    refresh();
+    render({...s, limitsStale:true});
+    assert.equal(result().textContent,'未更新，可重试');
+    assert.ok(!reset().disabled);
+    assert.equal(usage.querySelectorAll('meter')[0].value,58);
+    refresh();
+    render({kind:'tipHidden'});
+    assert.equal(timers.size,0);
+    render(s);
+    assert.equal(result(),undefined);
+    reset().click();
+    assert.deepEqual(events.shift(), {kind:'refresh', route:0, action:5});
+    render({...s,action:6});
+    assert.ok(!reset().disabled && !result());
+    render({...s,ready:false});
+    reset().click();
+    assert.deepEqual(events,[]);
+    render({...s, limits:null});
+    assert.equal(reset().textContent,'刷新额度');
+    refresh();
+    render({...s, provider:'Pi',tokens:10});
+    assert.equal(reset(),undefined);
+    assert.equal(timers.size,0);
+  }
+});
+test('hover hides missing Pi usage without affecting the editor, notifications or other services', () => {
+  const { $, render, events } = page(true);
+  const s = {...modelState(), editing:false, picking:false, recent:[{user:'hi',bot:'ok'}],provider:'Pi'};
+  const usage = $('usage');
+  render({...s,tokens:42});
+  assert.ok(!usage.hidden);
+  render({...s,tokens:null});
+  assert.ok(usage.hidden && !usage.children.length && !$('recent').hidden);
+  render({...s,provider:'Antigravity',tokens:0});
+  assert.ok(!usage.hidden);
+  assert.match(usage.querySelectorAll('span')[0].textContent,/0 tokens/);
+  render({...s,provider:'Antigravity'});
+  assert.ok(usage.hidden);
+  render({...s,editing:true,tokens:7});
+  assert.ok(!usage.hidden);
+  assert.match(usage.children[0].textContent,/7 tokens/);
+  render({...s,recent:undefined,tokens:9});
+  assert.match(usage.children[0].textContent,/9 tokens/);
+  assert.deepEqual(events,[]);
+});
+test('bubble commits an explicit model click, keeps the picker open and supports fixed models',()=>{
   const { $, render, events }=page(true);
   const s=modelState();
   render(s);
   $('modelList').children[1].click();
+  $('modelList').children[1].click();
+  const choice={provider:'codex',model:'second',effort:'medium'};
+  assert.deepEqual(events.splice(0),[{kind:'selectModel',route:0,action:5,choice}]);
+  render({...s,route:1,picker:{...s.picker,selected:choice}});
   assert.equal($('tiers').querySelectorAll('button').length,1);
-  $('applyModel').click();
-  assert.deepEqual(events.shift(),{kind:'selectModel',route:0,action:5,choice:{provider:'codex',model:'second',effort:'medium'}});
   $('service-antigravity').click();
-  assert.equal($('tiers').querySelectorAll('button').length,0);
-  $('applyModel').click();
-  assert.deepEqual(events.shift().choice,{provider:'antigravity',model:'single',effort:''});
+  assert.ok($('tiers').hidden);
   assert.equal(events.length,0);
+  $('modelList').children[0].click();
+  const fixed={provider:'antigravity',model:'single',effort:''};
+  assert.deepEqual(events.splice(0),[{kind:'selectModel',route:1,action:5,choice:fixed}]);
+  render({...s,route:2,provider:'Antigravity',picker:{...s.picker,selected:fixed}});
+  assert.equal($('tiers').querySelectorAll('button').length,0);
+  assert.ok(!$('tiers').hidden && !$('modelSheet').hidden);
+  $('modelList').children[0].click();
+  assert.deepEqual(events,[{kind:'picker',open:false}]);
 });
-test('style preview does not apply a model or change the selected effort',()=>{
-  const { $, render, events }=page();
+test('appearance settings preview is independent of the actual selection in both windows',()=>{
+  const { $, render, events, document, settings }=page();
+  const tip=page(true);
   const s=modelState();
-  render(s);
-  $('tiers').querySelectorAll('button')[1].click();
-  $('effortSettings').click();
+  s.picker.selected={provider:'codex',model:'first',effort:'high'};
+  const panel=document.createElement('div'), label=document.createElement('small'), changes=[];
+  const prefs=settings(panel,label,v=>changes.push({...v}));
+  prefs.setStyle({style:'wave',glow:true,chinese:false});
+  prefs.show(true);
+  panel.querySelectorAll('button')[0].click();
+  assert.equal(changes.length,0);
   for(const style of ['slider','spectrum','capsule','classic','wave']){
     $('effortStyle-'+style).click();
-    assert.deepEqual(events.shift(),{kind:'appearance',value:{style,glow:true,chinese:false}});
-    assert.ok($('tiers').className.includes('effort-'+style));
+    const appearance=changes.shift();
+    assert.deepEqual(appearance,{style,glow:true,chinese:false});
+    render({...s,appearance});tip.render({...s,appearance});
+    for (const get of [$,tip.$]) {
+      assert.ok(get('tiers').className.includes('effort-'+style));
+      assert.equal(get('tiers').querySelectorAll('small')[0].textContent,'High');
+    }
   }
+  assert.equal(label.textContent,'谐波脉冲');
   $('effortGlow').click();
-  assert.equal(events.shift().value.glow,false);
+  assert.equal(changes.shift().glow,false);
   $('effortChinese').click();
-  const appearance=events.shift().value;
+  const appearance=changes.shift();
+  assert.deepEqual(appearance,{style:'wave',glow:false,chinese:true});
   render({...s,appearance});
-  $('effortDone').click();
   assert.equal($('tiers').querySelectorAll('small')[0].textContent,'高');
-  $('applyModel').click();
-  assert.deepEqual(events.shift().choice,{provider:'codex',model:'first',effort:'high'});
-  assert.equal(events.length,0);
+  assert.equal(panel.querySelectorAll('small')[0].textContent,'低');
+  assert.doesNotMatch($('tiers').className,/ lit/);
+  prefs.setStyle({style:'classic',glow:true,chinese:false});
+  assert.equal(label.textContent,'经典分段');
+  assert.equal($('effortChinese').ariaChecked,'false');
+  assert.equal($('effortGlow').ariaChecked,'true');
+  assert.equal(changes.length+events.length+tip.events.length,0);
 });
 for (const provider of ['Codex','Antigravity']) test(provider+' collaboration asks before sending and keeps edited text',()=>{
   const { $, render, events, input }=page();
@@ -626,9 +903,9 @@ for (const provider of ['Codex','Antigravity']) test(provider+' collaboration as
   enter(input);
   const send=events.shift();
   assert.equal(send.collaborate,true);
-  const target=provider==='Codex'?'antigravity':'codex';
+  const target=provider==='Codex'?'pi':'codex';
   const models=modelState().picker[target].models;
-  const d={id:4,name:target,target,task:'task',models};
+  const d={id:4,name:target,target,task:'task',models,checked:models.map(m=>m.id)};
   const pending={...s,...busy,action:3,accepted:send.token,delegation:d};
   render(pending);
   assert.ok($('delegateReview').open);
@@ -673,7 +950,7 @@ test('locked and sign-in states cannot apply a model',()=>{
   render({...s,picker:{...s.picker,antigravity:{models:[],login:true,error:'Sign in'}}});
   $('service-antigravity').click();
   assert.deepEqual(events.shift(),{kind:'models',provider:'antigravity'});
-  assert.ok($('applyModel').disabled);
+  assert.ok($('tiers').hidden);
   $('loginAgy').click();
   assert.deepEqual(events.shift(),{kind:'loginAgy'});
 });
@@ -682,15 +959,26 @@ test('cross-harness selection keeps visible answers, draft, and updates the very
   const { $, render, input, events }=page();
   const messages=[{role:'user',text:'question'},{role:'bot',text:'earlier reply'}];
   const s={...modelState(),messages,editing:false,picking:false};
+  s.picker.antigravity.handoff=true;
   render(s);
   input.value='continue'; input.oninput();
   $('modelTrigger').click();
   assert.deepEqual(events.shift(),{kind:'picker',open:true});
   render({...s,picking:true});
   $('service-antigravity').click();
-  assert.equal($('applyModel').textContent,'切换并续聊');
-  $('applyModel').click();
+  assert.equal(events.length,0);
+  $('modelList').children[0].click();
+  assert.ok(!$('modelConfirm').hidden);
+  $('cancelSwitch').click();
+  assert.ok($('modelConfirm').hidden);
+  assert.equal(events.length,0);
+  $('modelList').children[0].click();
+  render({...s,picking:true,limits:{primary:{usedPercent:15}}});
+  assert.ok(!$('modelConfirm').hidden);
+  pointer($('confirmSwitch'),1000);
+  pointer($('confirmSwitch'),2000);
   const v=events.shift();
+  assert.equal(v.confirmed,true);
   assert.equal(v.choice.provider,'antigravity');
   render({...s,provider:'Antigravity',route:1,action:9,picker:{selected:v.choice,name:'Fixed',locked:false},
     messages:messages.map(m=>({...m,source:'Codex'}))});
@@ -791,66 +1079,287 @@ test('only a confirmed workspace choice carries the native revision, never a pat
   assert.equal(tip.$('workspace'),undefined);
 });
 
-test('recent rows open exactly the selected chat, even with the workbench visible', () => {
-  const { $, render, events } = page(true);
-  const recent = [{id:3,user:'同名'}, {id:1,user:'同名'}];
-  const state = {...modelState(),chatId:3,editing:false,picking:false,recent};
-  const rows = () => $('recent').querySelectorAll('button');
-  render({...state,previewOnly:true});
-  const stale = rows()[1];
-  stale.click();
-  assert.deepEqual(events.shift(),{kind:'openRecent',id:1,route:0,action:5});
-  render({...state,...busy,action:6});
-  stale.click();
-  rows()[1].click();
-  assert.deepEqual(events,[]);
-  rows()[0].click(0);
-  assert.deepEqual(events.shift(),{kind:'openRecent',id:3,route:0,action:6});
-  render({...state,route:1,action:7});
-  rows()[1].click();
-  assert.deepEqual(events.shift(),{kind:'openRecent',id:1,route:1,action:7});
-});
-
-test('opening a recent chat focuses the latest reply and isolates unsent workbench drafts', () => {
-  const { $, render, input, events, document } = page();
-  const messages = [{role:'user',text:'同名'}, {role:'bot',text:'回复'}];
-  render({chatId:1,route:2,action:1,messages});
-  input.value = '第一条草稿';
-  input.oninput();
-  const stream = $('stream');
-  stream.scrollHeight = 950;
-  stream.scrollTop = 20;
-  stream.onscroll();
-  $('workspace').focus();
-  render({chatId:4,route:5,action:2,focusChat:true,messages});
-  assert.equal(input.value,'');
-  assert.equal(document.activeElement,input);
-  assert.equal(stream.scrollTop,950);
-  input.value = '第二条草稿';
-  input.oninput();
-  render({chatId:1,route:6,action:3,focusChat:true,messages});
-  assert.equal(input.value,'第一条草稿');
-  assert.deepEqual(events,[]);
-  enter(input);
-  assert.equal(events[0].route,6);
-  assert.equal(events[0].text,'第一条草稿');
-});
-
-test('hover shows one plain text question per chat above the new conversation prompt', () => {
-  const { $, render, events, input } = page(true);
-  const recent = [{id:1,user:'<img src=x>',workspace:'雪栖'}, {id:2,user:'问答',workspace:null}];
-  const s = {...modelState(), editing:false, picking:false, recent};
+test('chat sends only attachment IDs, preserves files on failure and hides them on other providers', () => {
+  const { $, render, events, input } = page();
+  const s = {provider:'Codex',route:1,action:4,attachments:{items:[],loading:false}};
   render(s);
-  assert.deepEqual($('recent').querySelectorAll('span').map(el => el.textContent), ['<img src=x>','问答']);
-  assert.equal($('recent').querySelectorAll('img').length, 0);
-  assert.equal($('prompt').textContent, '发起新对话…');
-  assert.ok($('progress').hidden);
-  render({...s, previewOnly:true});
-  assert.ok($('composer').hidden && !$('recent').hidden);
-  render({...s, editing:true});
-  assert.ok($('recent').hidden && !$('composer').hidden);
-  assert.equal(input.placeholder, '发起新对话');
-  render({...s, question});
-  assert.ok($('recent').hidden && !$('question').hidden);
-  assert.deepEqual(events, []);
+  $('addFile').click();
+  assert.equal(events.length,0);
+  $('addPhotos').click();
+  assert.deepEqual(events.shift(),{kind:'chooseFiles',route:1,action:4});
+  render({...s,attachments:{...s.attachments,loading:true}});
+  assert.ok($('send').disabled && $('addFile').disabled);
+  s.attachments.items.push({name:'<test>.md',id:7,size:3});
+  render(s);
+  const chip = findButton($('composer'),'<test>.md  ×');
+  chip.click();
+  assert.deepEqual(events.shift(),{kind:'removeFile',id:7,route:1,action:4});
+  enter(input);
+  const sent = events.shift();
+  assert.deepEqual(sent,{kind:'send',route:1,action:4,text:'',token:sent.token,attachments:[7]});
+  render({...s,error:'rejected'});
+  assert.equal($('send').disabled,false);
+  render({provider:'Antigravity',route:2,action:1});
+  assert.ok(!$('addFile').hidden && !$('mode') && $('access').hidden);
+  $('addFile').click();
+  assert.ok($('addPhotos').disabled && !$('delegateAgent').disabled);
+  assert.ok($('send').disabled);
+  assert.equal(findButton($('composer'),'<test>.md  ×'),undefined);
+});
+
+test('permission selection is session-bound and only confirmed receipts set the badge', () => {
+  const { $, render, events } = page();
+  const s = {provider:'Codex',route:2,action:4,planMode:false,
+    access:{mode:'standard',path:'/project',verified:false,next:false,revision:1,confirmation:'scope',canGrant:true}};
+  const pop = $('toolPop');
+  render(s);
+  $('access').click();
+  assert.ok(findButton(pop,'完全访问').disabled);
+  assert.ok(findButton(pop,'自动审查').disabled);
+  s.access = {...s.access,sessionCli:true,verified:false,next:false};
+  render(s);
+  $('access').click();
+  findButton(pop,'完全访问').click();
+  findButton(pop,'取消').click();
+  assert.equal(events.length,0);
+  $('access').click();
+  findButton(pop,'完全访问').click();
+  const stale = findButton(pop,'确认完全访问');
+  render({...s,action:5});
+  pointer(stale,200);
+  assert.equal(events.length,0);
+  $('access').click();
+  findButton(pop,'完全访问').click();
+  pointer(findButton(pop,'确认完全访问'),1000);
+  assert.deepEqual(events.shift(),{kind:'sessionAccess',mode:'full',route:2,action:5,revision:1,confirmation:'scope',confirmed:true});
+  assert.doesNotMatch($('access').title,/完全访问/);
+  render({...s,action:6,access:{...s.access,mode:'full',current:true}});
+  assert.match($('access').title,/完全访问/);
+  assert.equal($('mode'),undefined);
+  assert.equal(events.length,0);
+});
+
+test('branch, quota and context follow each snapshot and Escape closes one layer at a time', () => {
+  const { $, render, events, document } = page();
+  const s = {provider:'Codex',zoomed:true,cwd:'/project/foo',project:'/project/foo',
+    git:{branch:'main',behind:1,diff:{added:6,removed:4,count:1,files:[{path:'f',lines:[6,4]}]},other:['new'],untracked:1},
+    usage:{context:{used:86,size:100},speed:{tokens:84,seconds:2}},
+    limits:{primary:{usedPercent:21,windowDurationMins:300},secondary:{usedPercent:9,windowDurationMins:10080}}};
+  render(s);
+  assert.match($('stats').title,/42 tok\/s.*剩余 7 天 91%.*上下文已用 86%/);
+  $('stats').click();
+  findButton($('toolPop'),'状态栏显示已用额度').click();
+  assert.match($('stats').title,/7 天 已用 9%/);
+  assert.match($('branch').title,/main.*\+6.*−4.*↓1/);
+  $('branch').click();
+  assert.ok($('toolPop').querySelectorAll('small').some(n=>n.textContent==='new'));
+  document.onkeydown({key:'Escape'});
+  assert.equal(events.length,0);
+  document.onkeydown({key:'Escape'});
+  assert.deepEqual(events.shift(),{kind:'zoom'});
+  render({cwd:'/other'});
+  assert.ok($('stats').hidden && $('branch').hidden);
+  document.onkeydown({key:'Escape'});
+  $('minimize').click();
+  assert.deepEqual(events,[{kind:'hide'},{kind:'minimize'}]);
+});
+
+test('fixed and single effort models cannot change the effort; keyboard uses real model tiers', () => {
+  const { $, render, events } = page();
+  const s = modelState();
+  render(s);
+  const tiers = () => $('tiers').querySelectorAll('button');
+  tiers()[0].onkeydown({key:'End',preventDefault() {}});
+  assert.equal(tiers()[1].ariaPressed,'true');
+  const selected=events.shift().choice;
+  assert.equal(selected.effort,'high');
+  render({...s,route:1,picker:{...s.picker,selected}});
+  $('modelList').children[1].click();
+  render({...s,route:2,picker:{...s.picker,selected:events.shift().choice}});
+  assert.equal(tiers().length,1);
+  assert.equal(tiers()[0].disabled,true);
+  $('service-antigravity').click();
+  assert.ok($('tiers').hidden);
+});
+
+test('no project ignores the executable directory, stale Git, and system icons',()=>{
+  const { $,events,render }=page();
+  const state={provider:'Codex',action:9,route:3,cwd:'/app/xueqi',platform:'macos',git:{branch:'main'}};
+  render(state);
+  assert.equal($('project').children.at(-1).textContent,'无项目');
+  assert.equal($('project').querySelectorAll('i').length,1);
+  assert.ok($('branch').hidden);
+  $('project').click();
+  findButton($('toolPop'),'选择项目文件夹…').click();
+  assert.deepEqual(events.shift(),{kind:'chooseProject',confirmed:true,action:9,route:3});
+  render({...state,project:'/personal/notes',git:null});
+  assert.equal($('project').children.at(-1).textContent,'notes');
+  assert.ok($('branch').hidden);
+  render({...state,project:'/work/aurora'});
+  assert.ok(!$('branch').hidden);
+  render({...state,project:null});
+  assert.ok($('branch').hidden);
+});
+
+test('plus groups seven actions and keeps folder references separate from project selection',()=>{
+  const { $,events,render,document,input }=page();
+  render({provider:'Codex',route:1,action:4,attachments:{items:[]}});
+  $('addFile').click();
+  const actions=['addPhotos','addFolder','addArtifact','capturePage','mentionFile','showCommands','delegateAgent'];
+  assert.deepEqual($('toolPop').children[0].querySelectorAll('button'),actions.map($));
+  assert.ok($('capturePage').disabled);
+  $('addFolder').click();
+  assert.deepEqual(events.shift(),{kind:'chooseFolder',route:1,action:4});
+  document.onkeydown({target:input,key:'u',metaKey:true,preventDefault(){}});
+  assert.equal(events.shift().kind,'chooseFiles');
+  document.onkeydown({target:input,key:'/',preventDefault(){}});
+  assert.ok(findButton($('toolPop'),'/project　当前项目'));
+  assert.equal(events.length,0);
+});
+
+for (const target of ['codex','pi']) test('direct assignment requires a separate confirmation for '+target,()=>{
+  const { $,events,render,input }=page();
+  const state={provider:'Codex',route:1,action:4,attachments:{items:[]},canCollaborate:true};
+  render(state);
+  input.value='review this'; input.oninput();
+  $('addFile').click();$('delegateAgent').click();
+  assert.equal($('assign-antigravity'),undefined);
+  $('assign-'+target).click();
+  assert.deepEqual(events.shift(),{kind:'startDelegate',provider:target,route:1,action:4});
+  const models=modelState().picker[target].models;
+  render({...state,...busy,delegation:{id:5,target,name:target,direct:true,models,checked:models.map(m=>m.id)}});
+  assert.equal($('delegateText').value,'review this');
+  assert.equal(events.length,0);
+  $('delegateText').value='edited text';$('delegateText').oninput();
+  $('delegateApprove').click();$('delegateApprove').click();
+  assert.deepEqual(events.splice(0),[{kind:'delegate',id:5,decision:'approve',route:1,action:4,text:'edited text',
+    choice:{provider:target,model:models[0].id,effort:models[0].default}}]);
+  assert.equal(input.value,'review this');
+});
+
+test('Pi queries thinking levels only for the selected model and never sends on selection',()=>{
+  const { $,events,render }=page();
+  const state=modelState();
+  state.picker.pi.checked=[];
+  render(state);$('service-pi').click();
+  assert.deepEqual(events,[]);
+  $('modelList').children[0].click();
+  assert.deepEqual(events.shift(),{kind:'piLevels',model:'demo/one'});
+  assert.ok($('tiers').hidden && !$('modelNotice').hidden);
+  state.picker.pi.checked=['demo/one'];
+  render(state);
+  assert.deepEqual(events.splice(0),[{kind:'selectModel',route:0,action:5,choice:{provider:'pi',model:'demo/one',effort:'high'}}]);
+});
+
+test('effort drag only commits on release and restores the original level on cancellation',()=>{
+  const { $,render,events }=page();
+  const s=modelState();
+  s.picker.selected={provider:'codex',model:'first',effort:'low'};
+  render(s);
+  const track=$('tiers').children[1], stops=track.querySelectorAll('button');
+  stops.forEach((b,i)=>b.getBoundingClientRect=()=>({left:i*50,right:(i+1)*50,width:50}));
+  const start={button:0,isPrimary:true,pointerId:3,clientX:12};
+  for (const finish of ['onpointercancel','onlostpointercapture','onpointerup']) {
+    track.onpointerdown(start);
+    track.onpointermove({...start,clientX:87});
+    track.onpointerup({...start,pointerId:4});
+    assert.equal(stops[1].ariaPressed,'true');
+    assert.deepEqual(events,[]);
+    track[finish](start);
+    track.onlostpointercapture(start);
+    assert.equal(stops[1].ariaPressed,String(finish==='onpointerup'));
+  }
+  assert.deepEqual(events,[{kind:'selectModel',action:5,route:0,choice:{...s.picker.selected,effort:'high'}}]);
+});
+
+test('fast effort keys keep focus and commit the latest level with the acknowledged route',()=>{
+  const { $,render,events,document }=page();
+  const s=modelState();
+  s.picker.codex.models[0].efforts=['low','medium','high','xhigh'];
+  s.picker.selected={provider:'codex',model:'first',effort:'low'};
+  render(s);
+  const stops=()=>$('tiers').querySelectorAll('button');
+  const last=stops()[3];
+  for(const b of stops().slice(0,3)) b.onkeydown({key:'ArrowRight',preventDefault(){}});
+  const first=events.shift();
+  assert.equal(first.choice.effort,'medium');
+  assert.deepEqual(events,[]);
+  render({...s,route:1,picker:{...s.picker,selected:first.choice}});
+  assert.equal(stops()[3]===last && last===document.activeElement && last.ariaPressed==='true',true);
+  const final={...s.picker.selected,effort:'xhigh'};
+  assert.deepEqual(events.splice(0),[{kind:'selectModel',route:1,action:5,choice:final}]);
+  render({...s,route:2,picker:{...s.picker,selected:final}});
+  assert.equal(stops()[3]===document.activeElement,true);
+  assert.deepEqual(events,[]);
+});
+
+test('an empty catalog can retry or close even in the bubble, with no model write',()=>{
+  const { $,render,events,document }=page(true);
+  const s=modelState();
+  s.picker.codex={models:[],error:'暂时无法读取'};
+  render(s);
+  assert.ok($('tiers').hidden);
+  assert.deepEqual(events,[]);
+  findButton($('modelList'),'重新读取').click();
+  assert.deepEqual(events.shift(),{kind:'models',provider:'codex'});
+  s.picker.codex.loading=true;
+  render(s);
+  document.onkeydown({key:'Escape'});
+  assert.deepEqual(events,[{kind:'picker',open:false}]);
+});
+
+test('a failed save restores the prior effort, shows the error and permits a retry',()=>{
+  const { $,render,events }=page(true);
+  const s=modelState();
+  s.picker.selected={provider:'codex',model:'first',effort:'low'};
+  render(s);
+  const stops=()=>$('tiers').querySelectorAll('button');
+  stops()[1].click();
+  const original=events.shift();
+  render({...s,picker:{...s.picker,warning:'保存失败，仍使用原来的模型'}});
+  assert.equal(stops()[0].ariaPressed,'true');
+  assert.ok(!$('modelNotice').hidden && !$('modelSheet').hidden);
+  stops()[1].click();
+  assert.deepEqual(events.splice(0),[original]);
+  render({...s,route:1,picker:{...s.picker,selected:original.choice}});
+  assert.ok($('modelNotice').hidden && stops()[1].ariaPressed==='true');
+});
+
+test('late Pi levels never commit a superseded click or a tab that was left',()=>{
+  for (const back of [false,true]) {
+    const { $,render,events }=page();
+    const s=modelState(), pi=s.picker.pi;
+    pi.models.push({...pi.models[0],id:'demo/two',name:'Other'});
+    render(s);
+    $('service-pi').click();
+    $('modelList').children[1].click();
+    assert.deepEqual(events.shift(),{kind:'piLevels',model:'demo/two'});
+    if (back) $('service-codex').click();
+    else {
+      $('modelList').children[0].click();
+      assert.equal(events.shift().choice.model,'demo/one');
+    }
+    pi.checked.push('demo/two');
+    render(s);
+    assert.deepEqual(events,[]);
+  }
+});
+
+test('Escape dismisses the handoff first and a stale confirmation cannot select a model',()=>{
+  const { $,render,events,document }=page();
+  const s=modelState();
+  s.picker.antigravity.handoff=true;
+  render(s);
+  $('service-antigravity').click();
+  const row=$('modelList').children[0];
+  row.click();
+  const stale=$('confirmSwitch');
+  document.onkeydown({key:'Escape'});
+  assert.ok($('modelConfirm').hidden && !$('modelSheet').hidden && document.activeElement===row);
+  row.click();
+  pointer(stale,500);
+  assert.deepEqual(events,[]);
+  render({...s,action:6});
+  pointer($('confirmSwitch'),1000);
+  assert.deepEqual(events,[]);
 });

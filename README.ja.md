@@ -22,11 +22,11 @@ macOS と Windows のデスクトップに雪が降ります。ウインドウ�
 
 ## dodo と遊ぶ
 
-**dodo とチャットする。** v0.3.9 では Windows と macOS の両方でチャットを利用できます。白黒の dodo の体をクリックするとチャットが開きます。移動するときは頭のてっぺんをドラッグします。送信ボタンの横でモデルを選ぶと、下書きと履歴を残したまま Codex と Antigravity を切り替えられます。次の送信時に直近のやり取りも切り替え先に共有されます。共有したくない場合は、先に新しいチャットを開いてください。
+**dodo とチャットする。** 雪栖 v0.3.10 では Windows と macOS の両方で Codex、Antigravity、Pi を利用できます。白黒の dodo の体をクリックするとチャットが開きます。移動するときは頭のてっぺんをドラッグします。送信ボタンの横でモデルを選べます。別のサービスで会話を続けることを確認すると、次の送信時に直近のやり取りが共有されます。共有したくない場合は、先に新しいチャットを開いてください。
 
 dodo にカーソルを合わせると、起動後の最近のチャットが最大 3 件表示されます。履歴をクリックすると、チャット画面で続きを話せます。ポップアップから送信するたびに新しいチャットが始まります。
 
-利用するサービスの CLI をインストールし、ログインしてください。送信には各アカウントの利用枠を使います。連携を有効にすると、もう一方のアシスタントへ依頼を送る前に内容を確認、編集できます。[モデル選択と連携の使い方（中国語）](BOT.md)
+チャット画面でプロジェクトを切り替えたり、Git のブランチや変更内容を確認したりできます。Codex ではファイルの添付や参照もできます。初期設定は読み取り専用です。一時的な権限は検証済みの CLI でのみ利用でき、プロジェクトを切り替えたり新しいチャットを始めたりするとリセットされます。利用するサービスの CLI をインストールし、ログインしてください。送信には各アカウントの利用枠を使います。[チャットと権限、連携の使い方（中国語）](BOT.md)
 
 **足元に雪玉を転がしてみましょう。** dodo は目で追ったり、ときどき蹴り返したりします。「天气 → 让 dodo 扔雪球」を選ぶと、足元の雪を集めて、足の甲で蹴り上げたり、おでこやアンテナで弾いたりします。
 
@@ -74,13 +74,13 @@ dodo にカーソルを合わせると、起動後の最近のチャットが最
 
 ## ダウンロードとインストール
 
-[雪栖 v0.3.9](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.9) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/SHA256SUMS)
+[雪栖 v0.3.10](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.10) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/SHA256SUMS)
 
 | 環境 | ダウンロード |
 | --- | --- |
-| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-x64.zip) |
-| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-Windows-x64-Portable.exe) |
+| macOS · Apple シリコン | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-macOS-x64.zip) |
+| Windows x64 | [インストール版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-Windows-x64-Setup.exe) · [ポータブル版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-Windows-x64-Portable.exe) |
 
 - **macOS 13 以降** — Apple シリコンは `macOS-arm64`、Intel は `macOS-x64` を選びます。DMG を開き、中のアプリを「アプリケーション」にドラッグしてダブルクリックします。ZIP を展開して中のアプリを開くこともできます。
 - **Windows x64** — ユーザーごとにインストールする場合は `Setup`、インストールせずに起動する場合は `Portable` を選びます。WebView2 Runtime と WebGL 2 が必要です。ポータブル版でも設定が保存されることがあります。

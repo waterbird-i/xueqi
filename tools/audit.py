@@ -46,6 +46,14 @@ ART = {
     'book.js': ('src/panel/compendium.js', '图鉴列表和预览帧展示'),
     'overlay.js': (None, '透明画布初始化、绘制和回执'),
     'bridge.js': (None, '本地消息收发和计时'),
+    'bot.js': (None, '工作台、最近对话和悬停浮窗交互'),
+    'bot.css': (None, '工作台和浮窗布局'),
+    'composer.js': (None, '项目、附件、输入及临时权限控件'),
+    'composer.css': (None, '输入区与菜单样式'),
+    'delegate.js': (None, '协作与委派确认'),
+    'delegate.css': (None, '委派与协作样式'),
+    'effort.js': (None, '思考强度选择、外观设置与波形预览'),
+    'effort.css': (None, '思考强度选择器样式'),
     'lab.js': (None, '限隔离模式的 DOM 断言与点击'),
 }
 FORBIDDEN = (
@@ -103,14 +111,20 @@ def review_view(root, issues):
             if any(not path.startswith('./') or path[2:] not in ART for path in row['imports']):
                 issues.append('越界模块 ' + name)
             for i, line in enumerate(code.splitlines(), 1):
-                # 仅允许已核过的两版着色器中的 GLSL 内建阈值函数。
-                if name == 'gl.js' and ' = step(' in line and (
-                    (row['identicalToSource'] and i in (122, 232)) or
+                # 仅允许已核过的着色器中的 GLSL 内建阈值函数。
+                if name == 'gl.js' and (
+                    (row['identicalToSource'] and i in (122, 232) and ' = step(' in line) or
                     (row['sha256'] == '9c3a6f56146dfddb0c2d500d24b343e2bf7299acc6a9426da73f5d209180c078'
-                     and i in (124, 241))
+                     and i in (124, 241) and ' = step(' in line) or
+                    (row['sha256'] == '3068af29e205b2f4881bfa9b5d3c3067aebb653266e36f13b1f21f1cd3a47882'
+                     and i in (124, 209) and 'step(' in line)
                 ):
                     continue
-                if BAD_JS.search(line) or (name != 'panel.js' and 'requestAnimationFrame(' in line):
+                # 仅放行已审阅的可见波形绘制，隐藏、收起或开启减弱动态效果时停止连续调度。
+                waveform = (name == 'effort.js' and i in (39, 107) and
+                            row['sha256'] == 'c2c667f19fdc768f08cf676a20fcd13426781b8809650cb446020f557585e06d' and
+                            'window.requestAnimationFrame(paint)' in line)
+                if BAD_JS.search(line) or (name != 'panel.js' and not waveform and 'requestAnimationFrame(' in line):
                     issues.append(f'禁止的脚本依赖或调度 {name}:{i}')
     if "default-src 'none'" not in compiled or 'script-src \'nonce-' not in compiled:
         issues.append('离线页面 CSP 缺失')

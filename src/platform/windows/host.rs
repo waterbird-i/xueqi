@@ -56,7 +56,10 @@ impl Control {
     }
 }
 pub(super) fn cookie(h: HWND) -> Option<isize> {
-    if !owned(h, PANEL, 0) {
+    page_cookie(h, 0)
+}
+pub(super) fn page_cookie(h: HWND, id: u64) -> Option<isize> {
+    if !owned(h, page_role(id), id) {
         return None;
     }
     let v = unsafe { GetWindowLongPtrW(h, COOKIE) };
@@ -101,10 +104,11 @@ pub(super) fn create(role: isize, id: u64, r: Rect) -> io::Result<HWND> {
         SKY => SKY_STYLE | WS_EX_TOPMOST,
         HOT => LAYER | WS_EX_TOPMOST | WS_EX_TRANSPARENT,
         UNDER => LAYER | WS_EX_TOPMOST,
-        PANEL | CHAT => WS_EX_TOPMOST,
+        PANEL => WS_EX_TOPMOST,
+        CHAT => WS_EX_APPWINDOW,
         BUBBLE => WS_EX_TOPMOST | WS_EX_NOACTIVATE,
         _ => 0,
-    } | WS_EX_TOOLWINDOW;
+    } | if role == CHAT { 0 } else { WS_EX_TOOLWINDOW };
     let r = pixels(r);
     if !r.valid() {
         return Err(io::ErrorKind::InvalidInput.into());

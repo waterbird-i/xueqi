@@ -13,7 +13,7 @@ fn directories(home: Option<PathBuf>, path: &std::ffi::OsStr) -> impl Iterator<I
         .filter(|dir| dir.is_absolute())
 }
 
-// 两个服务和协作进程的当前目录不同，都要排除主工程与应用数据目录。
+// 各服务和协作进程的当前目录不同，都要排除主工程与应用数据目录。
 fn excluded(cwd: &Path) -> io::Result<Vec<PathBuf>> {
     let cwd = cwd.canonicalize()?;
     let root = cwd
@@ -43,6 +43,9 @@ fn candidate(dir: &Path, name: &str, roots: &[PathBuf]) -> Option<PathBuf> {
     (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(target)
 }
 
+pub(super) fn from_dir(dir: &Path, name: &str, cwd: &Path) -> Option<PathBuf> {
+    candidate(dir, name, &excluded(cwd).ok()?)
+}
 pub(super) fn executable(name: &str, cwd: &Path) -> Option<PathBuf> {
     let roots = excluded(cwd).ok()?;
     let path = env::var_os("PATH").unwrap_or_default();
@@ -116,7 +119,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "只探测已登录的两个本机 CLI 和模型目录，不发送对话"]
+    #[ignore = "只探测已登录的三个本机 CLI 和模型目录，不发送对话"]
     fn mac_local_catalogs() {
         let root = env::temp_dir().join(format!(
             "xq-catalog-{}-{}",
@@ -128,6 +131,7 @@ mod tests {
         let mut router = Router::new(&root);
         router.start();
         router.picker_command(&json!({"kind":"models","provider":"antigravity"}));
+        router.picker_command(&json!({"kind":"models","provider":"pi"}));
         let start = Instant::now();
         loop {
             router.poll();
@@ -136,16 +140,17 @@ mod tests {
             let loaded = |service: &str| {
                 picker[service]["models"].as_array().is_some_and(|m| !m.is_empty())
             };
-            if loaded("codex") && loaded("antigravity") {
+            if loaded("codex") && loaded("antigravity") && loaded("pi") {
                 assert_eq!(state["ready"], true);
                 assert!(!router.busy());
                 break;
             }
             if start.elapsed().as_secs() > 35 {
                 panic!(
-                    "服务目录未就绪，Codex={}，Antigravity={}",
+                    "服务目录未就绪，Codex={}，Antigravity={}，Pi={}",
                     loaded("codex"),
-                    loaded("antigravity")
+                    loaded("antigravity"),
+                    loaded("pi")
                 );
             }
             thread::sleep(std::time::Duration::from_millis(40));

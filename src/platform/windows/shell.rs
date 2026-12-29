@@ -150,20 +150,42 @@ pub(super) fn close_modal() {
         }
     }
 }
-pub(super) fn choose(hwnd: HWND, dialog: &Dialog) -> WinResult<Vec<PathBuf>> {
+pub(super) fn choose(
+    hwnd: HWND,
+    dialog: &Dialog,
+    purpose: Option<crate::platform::ChatPicker>,
+) -> WinResult<Vec<PathBuf>> {
+    use crate::platform::ChatPicker;
+    let files = purpose == Some(ChatPicker::Files);
     unsafe {
         let picker: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        let mut options = picker.GetOptions()?;
+        if !files {
+            options |= FOS_PICKFOLDERS;
+        }
+        if files || purpose.is_none() {
+            options |= FOS_ALLOWMULTISELECT;
+        }
         picker.SetOptions(
-            picker.GetOptions()?
-                | FOS_PICKFOLDERS
+            options
                 | FOS_NODEREFERENCELINKS
                 | FOS_FORCEFILESYSTEM
-                | FOS_ALLOWMULTISELECT
                 | FOS_DONTADDTORECENT,
         )?;
-        picker.SetTitle(w!("选择要更换图标的文件夹"))?;
-        picker.SetOkButtonLabel(w!("更换图标"))?;
+        if files {
+            picker.SetTitle(w!("添加文本或图片到当前对话"))?;
+            picker.SetOkButtonLabel(w!("添加附件"))?;
+        } else if purpose == Some(ChatPicker::Folder) {
+            picker.SetTitle(w!("引用文件夹"))?;
+            picker.SetOkButtonLabel(w!("添加引用"))?;
+        } else if purpose == Some(ChatPicker::Project) {
+            picker.SetTitle(w!("选择项目文件夹"))?;
+            picker.SetOkButtonLabel(w!("选择项目"))?;
+        } else {
+            picker.SetTitle(w!("选择要更换图标的文件夹"))?;
+            picker.SetOkButtonLabel(w!("更换图标"))?;
+        }
         if !dialog.active() {
             return Ok(vec![]);
         }

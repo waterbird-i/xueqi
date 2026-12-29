@@ -212,7 +212,11 @@ fn place(h: HWND, r: Rect, visible: bool, focus: bool) -> bool {
     let ok = unsafe {
         SetWindowPos(
             h,
-            HWND_TOPMOST,
+            if host::owned(h, CHAT, BOT_CHAT) {
+                HWND_TOP
+            } else {
+                HWND_TOPMOST
+            },
             r.x.round() as i32,
             r.y.round() as i32,
             r.w.round() as i32,
@@ -436,6 +440,16 @@ impl Native {
             post(Event::Picked(ticket, vec![]));
         }
     }
+    pub(crate) fn choose_attachments(&mut self, ticket: u64, purpose: super::ChatPicker) {
+        cancel();
+        if self.isolated
+            || !self.pages.get(&BOT_CHAT).is_some_and(|p| {
+                p.valid() && screen::visible(p.hwnd) && modal::attach(p.hwnd, ticket, purpose)
+            })
+        {
+            post(Event::Attachments(ticket, vec![]));
+        }
+    }
     pub fn stop_tray(&mut self) {
         if let Some(t) = self.tray.as_mut() {
             t.stop();
@@ -522,6 +536,18 @@ impl Native {
         );
         Ok(())
     }
+    pub fn minimize_chat(&self) {
+        if let Some(p) = self.pages.get(&BOT_CHAT).filter(|p| p.valid()) {
+            unsafe {
+                ShowWindow(p.hwnd, SW_MINIMIZE);
+            }
+        }
+    }
+    pub fn chat_minimized(&self) -> bool {
+        self.pages
+            .get(&BOT_CHAT)
+            .is_some_and(|p| p.valid() && unsafe { IsIconic(p.hwnd) } != 0)
+    }
     pub fn move_chat(&self) {
         if let Some(p) = self.pages.get(&BOT_CHAT).filter(|p| p.valid()) {
             unsafe {
@@ -565,6 +591,11 @@ impl Native {
         let r = host::pixels(r);
         if !shown {
             input::cancel_web(id);
+        }
+        if shown && id == BOT_CHAT && focus && self.chat_minimized() {
+            unsafe {
+                ShowWindow(page.hwnd, SW_RESTORE);
+            }
         }
         let success = page.valid()
             && if shown {

@@ -22,11 +22,11 @@ To sweep snow away, move faster. One stroke clears a thin layer and leaves a sha
 
 ## Play with dodo
 
-**Chat with dodo.** Chat is available on Windows and macOS in v0.3.9. Click the black-and-white dodo’s body to chat or drag the top of its head to move it. Use the model picker beside Send to switch between Codex and Antigravity without losing your draft or messages. Your next message shares recent exchanges with the new service. Start a new chat first to keep that context separate.
+**Chat with dodo.** Xueqi v0.3.10 supports Codex, Antigravity and Pi on Windows and macOS. Click the black-and-white dodo’s body to open the chat window or drag the top of its head to move it. Pick a model beside Send. If you confirm a switch to another service, your next message shares recent exchanges with it. Start a new chat first to keep that context separate.
 
 Hover over dodo to see up to three recent chats from this session. Click one to continue in the chat window. Each message you send from the pop-up starts a new chat.
 
-Install the corresponding CLI and sign in first. Messages use your account quota. With collaboration enabled, you can review and edit each task before it goes to the other assistant. [Model selection and collaboration guide (Chinese)](BOT.md)
+Switch projects and check Git branches and changes in the chat window. Codex supports attachments and file references. It starts in read-only mode. Temporary permissions require a verified CLI and reset when you switch projects or start a new chat. Install the corresponding CLI and sign in first. Messages use your account quota. [Chat, permissions and collaboration guide (Chinese)](BOT.md)
 
 **Roll a ball past dodo.** Sometimes dodo watches it go by. Sometimes you get a kick back. Choose **天气 → 让 dodo 扔雪球** to see dodo scoop snow up with a foot, bounce a ball off its forehead or flick it away with its antenna.
 
@@ -74,13 +74,13 @@ The panel opens on first launch. Press Esc to hide it and leave the snow falling
 
 ## Download and install
 
-[雪栖 v0.3.9](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.9) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/SHA256SUMS)
+[雪栖 v0.3.10](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.10) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/SHA256SUMS)
 
 | Device | Download |
 | --- | --- |
-| macOS · Apple silicon | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-x64.zip) |
-| Windows x64 | [Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-Windows-x64-Setup.exe) · [Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-Windows-x64-Portable.exe) |
+| macOS · Apple silicon | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-macOS-x64.zip) |
+| Windows x64 | [Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-Windows-x64-Setup.exe) · [Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.10/Xueqi-0.3.10-Windows-x64-Portable.exe) |
 
 - **macOS 13 or later** — Choose `macOS-arm64` on Apple silicon or `macOS-x64` on Intel. Open the DMG, drag the app to Applications and double-click the app. You can also open the app extracted from the ZIP.
 - **Windows x64** — Choose `Setup` for a per-user installation or `Portable` to run without installing. WebView2 Runtime and WebGL 2 are required. The portable app can still save preferences.

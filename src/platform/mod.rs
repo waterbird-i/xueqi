@@ -85,6 +85,14 @@ pub enum PanelSource {
     NativeUnknown,
 }
 
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ChatPicker {
+    Files = 1,
+    Folder,
+    Project,
+}
+
 #[derive(Debug)]
 pub enum Event {
     #[cfg(target_os = "macos")]
@@ -105,6 +113,7 @@ pub enum Event {
     Mouse(u64, Input, Point),
     Drop(u64, Vec<PathBuf>, Point),
     Picked(u64, Vec<PathBuf>),
+    Attachments(u64, Vec<PathBuf>),
     Snapshot(String, bool),
     Hover(Point),
     Hide(u64),
@@ -148,6 +157,7 @@ pub(crate) fn discard_page(id: u64) {
             #[cfg(target_os = "macos")]
             Event::Metal(web, _) => *web != id,
             Event::Web(web, _) | Event::Lost(web) | Event::Hide(web) => *web != id,
+            Event::Attachments(..) => id != BOT_CHAT,
             Event::Drop(..) | Event::Picked(..) | Event::Hover(..) => id != 0,
             _ => true,
         });

@@ -1260,6 +1260,34 @@ fn an_unrelated_read_never_replaces_codex_or_redirects_later_updates() {
     assert!(s.limits_stale);
 }
 #[test]
+fn quota_plan_follows_the_codex_window_and_never_crosses_accounts() {
+    let mut s = active();
+    let mut bucket = usage("codex", 28);
+    bucket["planType"] = json!("pro");
+    s.read_limits(&json!({"accountId":"A", "rateLimitsByLimitId":{"codex":bucket}}));
+    assert_eq!(s.snapshot(true)["limits"]["planLabel"], "Pro 200");
+    s.handle(rolling(29));
+    assert_eq!(s.limits["planLabel"], "Pro 200");
+
+    s.refresh();
+    let read = s.packet();
+    let mut push = rolling(30);
+    push["params"]["rateLimits"]["planType"] = json!("plus");
+    s.handle(push);
+    s.reply(&read, json!({"accountId":"A","rateLimits":bucket}));
+    assert_eq!(s.limits["planLabel"], "Plus");
+    s.read_limits(&json!({"accountId":"B","rateLimits":usage("codex",2)}));
+    assert!(s.limits.get("planLabel").is_none());
+    for (plan, expected) in [("prolite", "Pro 100"), ("promax", "Pro 500")] {
+        bucket["planType"] = json!(plan);
+        s.read_limits(&json!({"accountId":"B","rateLimits":bucket}));
+        assert_eq!(s.limits["planLabel"], expected);
+    }
+    bucket["planType"] = json!("unrecognized");
+    s.read_limits(&json!({"rateLimits":bucket}));
+    assert_eq!(s.limits, usage("codex", 28));
+}
+#[test]
 fn sparse_windows_keep_metadata_only_for_the_same_duration() {
     let mut s = active();
     s.read_limits(&json!({"rateLimits":usage("codex",23)}));

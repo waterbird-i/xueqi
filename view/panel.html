@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <title>雪栖</title>
 <link rel="stylesheet" href="./panel.css">
+<link rel="stylesheet" href="./effort.css">
 </head>
 <body>
 <svg aria-hidden="true" width="0" height="0" style="position:absolute">
@@ -147,6 +148,19 @@
 
     <!-- ============================================================ SETTINGS -->
     <section class="view" data-view="settings" inert>
+      <details class="card toggles" id="modelAppearance">
+        <summary class="toggle">
+          <span><b>模型选择器外观</b><small id="effortStyleName"></small></span>
+          <svg aria-hidden="true" viewBox="0 0 18 18"><path d="m4 7 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </summary>
+        <div class="effort-panel"></div>
+      </details>
+      <div class="card toggles" id="workspaceEntry" hidden>
+        <button class="toggle" data-act="botWorkspace">
+          <span><b>目录与权限</b><small>在 dodo 工作台查看 Codex 目录授权和活动记录</small></span>
+          <svg aria-hidden="true" viewBox="0 0 18 18"><path d="M5 13 13 5M5 5h8v8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
       <div class="card toggles">
         <label class="toggle"><span><b>离开时加大雪量</b><small>离开得越久，积雪越厚</small></span><input type="checkbox" data-set="idleBoost"><i></i></label>
         <label class="toggle"><span><b>仅在离开时下雪</b><small>使用电脑时暂停降雪</small></span><input type="checkbox" data-set="idleOnly"><i></i></label>

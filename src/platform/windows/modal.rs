@@ -13,6 +13,16 @@ pub(super) const CANCEL: u32 = WM_APP + 89;
 enum Action {
     Menu(Point, (bool, bool)),
     Choose(u64),
+    Attach(u64, crate::platform::ChatPicker),
+}
+impl Action {
+    fn cookie(self, hwnd: HWND) -> Option<isize> {
+        match self {
+            Self::Menu(..) => Some(0),
+            Self::Choose(_) => host::cookie(hwnd),
+            Self::Attach(..) => host::page_cookie(hwnd, BOT_CHAT),
+        }
+    }
 }
 enum Answer {
     Menu(usize),
@@ -37,7 +47,7 @@ pub(super) fn interactive() -> bool {
 pub(super) fn revoke(include_menu: bool) {
     ACTIVE.with_borrow(|current| {
         if let Some(a) = current
-            && (include_menu || matches!(a.request, Action::Choose(_)))
+            && (include_menu || matches!(a.request, Action::Choose(_) | Action::Attach(..)))
         {
             a.dialog.cancel(|address| unsafe {
                 PostMessageW(address as HWND, CANCEL, 0, 0);
@@ -54,8 +64,13 @@ fn run(request: Action, dialog: Dialog) -> Option<Answer> {
         .and_then(|owner| {
             let out = dialog.attach(owner as usize).then(|| match request {
                 Action::Menu(p, state) => Answer::Menu(shell::popup(owner, p, state, &dialog)),
-                Action::Choose(_) => {
-                    Answer::Picked(shell::choose(owner, &dialog).unwrap_or_default())
+                Action::Choose(_) | Action::Attach(..) => {
+                    let purpose = if let Action::Attach(_, p) = request {
+                        Some(p)
+                    } else {
+                        None
+                    };
+                    Answer::Picked(shell::choose(owner, &dialog, purpose).unwrap_or_default())
                 }
             });
             dialog.detach();
@@ -71,12 +86,8 @@ fn start(request: Action, panel: HWND) -> bool {
     if busy() {
         return false;
     }
-    let cookie = match request {
-        Action::Menu(..) => 0,
-        Action::Choose(_) => match host::cookie(panel) {
-            Some(cookie) => cookie,
-            None => return false,
-        },
+    let Some(cookie) = request.cookie(panel) else {
+        return false;
     };
     let dialog = Dialog::default();
     let worker = dialog.clone();
@@ -112,6 +123,9 @@ pub(super) fn menu_at(anchor: Option<Point>) {
 pub(super) fn choose(panel: HWND, ticket: u64) -> bool {
     start(Action::Choose(ticket), panel)
 }
+pub(super) fn attach(panel: HWND, ticket: u64, purpose: crate::platform::ChatPicker) -> bool {
+    start(Action::Attach(ticket, purpose), panel)
+}
 pub(super) fn poll() {
     let Some(active) = ACTIVE.take() else {
         return;
@@ -127,12 +141,15 @@ pub(super) fn poll() {
     let current = if active.panel.is_null() {
         Some(0)
     } else {
-        if host::cookie(active.panel) == Some(active.cookie) {
+        if active.request.cookie(active.panel) == Some(active.cookie) {
             unsafe {
                 EnableWindow(active.panel, 1);
             }
         }
-        host::cookie(active.panel).filter(|_| screen::visible(active.panel))
+        active
+            .request
+            .cookie(active.panel)
+            .filter(|_| screen::visible(active.panel))
     };
     match (
         active.request,
@@ -141,6 +158,10 @@ pub(super) fn poll() {
         (Action::Menu(..), Some(Answer::Menu(index))) => shell::selected(index),
         (Action::Choose(ticket), Some(Answer::Picked(paths))) => post(Event::Picked(ticket, paths)),
         (Action::Choose(ticket), _) => post(Event::Picked(ticket, vec![])),
+        (Action::Attach(ticket, _), Some(Answer::Picked(paths))) => {
+            post(Event::Attachments(ticket, paths))
+        }
+        (Action::Attach(ticket, _), _) => post(Event::Attachments(ticket, vec![])),
         _ => {}
     }
 }

@@ -39,6 +39,7 @@ unsafe extern "C" {
     fn xq_front_fullscreen() -> bool;
     fn xq_create(id: u64, screen: u64, bounds: Rect, html: *const c_char);
     fn xq_move_chat(id: u64);
+    fn xq_chat_mini(id: u64, minimize: bool) -> bool;
     fn xq_close(id: u64);
     fn xq_show(id: u64, bounds: Rect, show: bool, focus: bool, request: Request);
     fn xq_panel_focus_boundary(generation: u64, allowed: bool);
@@ -56,6 +57,7 @@ unsafe extern "C" {
     fn xq_snapshot(id: u64, path: *const c_char);
     fn xq_login(enable: bool) -> bool;
     fn xq_choose(ticket: u64);
+    fn xq_attach(ticket: u64, owner: u64, purpose: super::ChatPicker);
     fn xq_cancel_picker();
     fn xq_refresh_drop();
     fn xq_probe_drop(paths: *const u8, len: usize, point: Point) -> i32;
@@ -127,6 +129,7 @@ extern "C" fn xq_native(kind: u32, id: u64, x: f64, y: f64, data: *const c_char)
         15 => Event::Snapshot(text.into(), x != 0.),
         16 => Event::Hover(p),
         17 => Event::Hide(id),
+        18 => Event::Attachments(id, paths()),
         _ => return,
     })
 }
@@ -253,6 +256,14 @@ impl Native {
         unsafe { xq_create(id, screen, bounds, html.as_ptr()) };
         Ok(())
     }
+    pub fn minimize_chat(&self) {
+        unsafe {
+            xq_chat_mini(super::BOT_CHAT, true);
+        }
+    }
+    pub fn chat_minimized(&self) -> bool {
+        unsafe { xq_chat_mini(super::BOT_CHAT, false) }
+    }
     pub fn move_chat(&self) {
         unsafe { xq_move_chat(super::BOT_CHAT) }
     }
@@ -337,6 +348,9 @@ impl Native {
     }
     pub fn choose(&mut self, ticket: u64) {
         unsafe { xq_choose(ticket) }
+    }
+    pub(crate) fn choose_attachments(&mut self, ticket: u64, purpose: super::ChatPicker) {
+        unsafe { xq_attach(ticket, super::BOT_CHAT, purpose) }
     }
     pub fn refresh_drop(&mut self) {
         unsafe { xq_refresh_drop() }

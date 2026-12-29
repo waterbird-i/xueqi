@@ -173,7 +173,13 @@ impl Session {
         events.push_back(
             json!({"at":crate::profile::wall_ms(),"session":digest(&self.thread),
             "turn":digest(&self.turn),"operation":digest(item),
-            "source":if self.policy.active {"目录授权"} else {"只读策略"},
+            "source":if self.policy.active {
+                match self.policy.mode {
+                    policy::Mode::Auto => "自动审查",
+                    policy::Mode::Full => "完全访问",
+                    policy::Mode::Standard => "目录授权",
+                }
+            } else {"只读策略"},
             "target":self.approvals.targets.get(item).cloned().unwrap_or_else(||digest(item)),
             "event":event}),
         );
