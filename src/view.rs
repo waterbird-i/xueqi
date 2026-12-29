@@ -109,7 +109,7 @@ pub(crate) fn bot(bubble: bool) -> String {
     let provider_icons = if bubble {
         format!(
             ".bubble{{--codex-icon:url({});--antigravity-icon:url({});--pi-icon:url({})}}",
-            image("png", include_bytes!("../assets/providers/codex.png")),
+            image("svg+xml", include_bytes!("../assets/providers/codex.svg")),
             image("png", include_bytes!("../assets/providers/antigravity.png")),
             image("svg+xml", include_bytes!("../assets/providers/pi.svg")),
         )
@@ -132,7 +132,7 @@ fn bot_bubble_embeds_provider_icons_offline() {
     for (provider, icon) in [
         (
             "codex",
-            image("png", include_bytes!("../assets/providers/codex.png")),
+            image("svg+xml", include_bytes!("../assets/providers/codex.svg")),
         ),
         (
             "antigravity",

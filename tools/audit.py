@@ -16,7 +16,7 @@ FROZEN = {line.split('  ', 1)[1]: line.split('  ', 1)[0]
 # 独立于上游冻结清单的项目资源。服务图标来源见 NOTICE.md。
 LOCAL_ASSETS = {
     'assets/wechat-tip.png': 'a04ffde58cb3689a3463a854fc32e588df11b6d7e599a2c03f8189b9b69d3ca4',
-    'assets/providers/codex.png': '2b792fd02073f49e90787a6da3aa18771371eab148c080988bcfb34f949c23ac',
+    'assets/providers/codex.svg': '1fe07486066ff655cd458ae5195767741d4a23281bb4140ed1bf9b2f7cb3b7ee',
     'assets/providers/antigravity.png': '193ba1805de11c23cd0c7a1df92aa0a886708e57350f6f7766100afe5befed73',
     'assets/providers/pi.svg': 'abd66e7868b2d24f0f0895f9237ee8a6dcb22337583b0dc54aeb595acecb4d6b',
     # Metal 图集和坐标由 tools/metal-atlas.m 生成，当前版本见 950a72f。

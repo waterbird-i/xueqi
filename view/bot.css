@@ -490,7 +490,11 @@ meter.high::-webkit-meter-optimum-value { background: #b96c20; }
 /* 补偿官方图标的透明留白，仍占 15px，避免浮窗里的服务名换行。 */
 .bubble .engine-mark { width:17px; height:17px; margin:-1px; }
 .bubble .engine-mark.codex,
-.bubble #usage .quota-service .engine-mark.codex { background:var(--codex-icon) center/contain no-repeat; }
+.bubble #usage .quota-service .engine-mark.codex {
+  background:linear-gradient(#afa3ff 20%,#7397ff 50%,#373cff 80%);
+  -webkit-mask:var(--codex-icon) center/contain no-repeat;
+  mask:var(--codex-icon) center/contain no-repeat;
+}
 .bubble .engine-mark.antigravity { background:var(--antigravity-icon) center/22px no-repeat; }
 .bubble .engine-mark.pi { background:var(--pi-icon) center/25px no-repeat; }
 .chat .engine-mark.codex {
