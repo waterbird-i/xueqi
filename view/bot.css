@@ -396,6 +396,22 @@ meter.high::-webkit-meter-optimum-value { background: #b96c20; }
 .bubble.enabled #state.working::before { background: #4095ec; }
 .bubble.enabled #close { width: 26px; height: 26px; margin-left: 4px; }
 .bubble.enabled #open { font-weight: 500; color: var(--dim); }
+.bubble.enabled #recent {
+  flex: 0 0 auto; min-height: 0; overflow: auto; margin: 3px var(--gap) 5px;
+  font-size: 12px; line-height: 18px; overscroll-behavior: contain;
+}
+#recent > button {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 7px 1px; height: 33px; width: 100%; text-align: left; border-radius: 5px;
+}
+.bubble.enabled #recent > button:enabled { cursor: pointer; }
+#recent > button + button { border-top: 1px solid var(--line); }
+#recent small { max-width: 82px; text-align: right; color: var(--dim); font-size: 11px; }
+#recent span, #recent small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble.enabled #recent:not([hidden]) ~ #progress { flex: none; max-height: 26px; }
+.bubble.enabled #recent:not([hidden]) ~ #progress .summary { -webkit-line-clamp: 1; }
+.bubble.enabled:has(#recent:not([hidden])) { overflow: auto; }
+.bubble.enabled:has(#recent:not([hidden])) #usage { margin-top: auto; }
 .bubble.enabled #progress { line-height: 1.4; margin: 5px var(--gap); color: var(--dim); padding: 0; }
 .bubble.enabled #progress .summary { font-size: 12px; font-weight: 450; }
 .bubble.enabled progress { margin-top: 4px; height: 3px; }

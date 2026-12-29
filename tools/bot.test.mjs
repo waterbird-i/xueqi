@@ -790,3 +790,67 @@ test('only a confirmed workspace choice carries the native revision, never a pat
   tip.render(snapshot);
   assert.equal(tip.$('workspace'),undefined);
 });
+
+test('recent rows open exactly the selected chat, even with the workbench visible', () => {
+  const { $, render, events } = page(true);
+  const recent = [{id:3,user:'同名'}, {id:1,user:'同名'}];
+  const state = {...modelState(),chatId:3,editing:false,picking:false,recent};
+  const rows = () => $('recent').querySelectorAll('button');
+  render({...state,previewOnly:true});
+  const stale = rows()[1];
+  stale.click();
+  assert.deepEqual(events.shift(),{kind:'openRecent',id:1,route:0,action:5});
+  render({...state,...busy,action:6});
+  stale.click();
+  rows()[1].click();
+  assert.deepEqual(events,[]);
+  rows()[0].click(0);
+  assert.deepEqual(events.shift(),{kind:'openRecent',id:3,route:0,action:6});
+  render({...state,route:1,action:7});
+  rows()[1].click();
+  assert.deepEqual(events.shift(),{kind:'openRecent',id:1,route:1,action:7});
+});
+
+test('opening a recent chat focuses the latest reply and isolates unsent workbench drafts', () => {
+  const { $, render, input, events, document } = page();
+  const messages = [{role:'user',text:'同名'}, {role:'bot',text:'回复'}];
+  render({chatId:1,route:2,action:1,messages});
+  input.value = '第一条草稿';
+  input.oninput();
+  const stream = $('stream');
+  stream.scrollHeight = 950;
+  stream.scrollTop = 20;
+  stream.onscroll();
+  $('workspace').focus();
+  render({chatId:4,route:5,action:2,focusChat:true,messages});
+  assert.equal(input.value,'');
+  assert.equal(document.activeElement,input);
+  assert.equal(stream.scrollTop,950);
+  input.value = '第二条草稿';
+  input.oninput();
+  render({chatId:1,route:6,action:3,focusChat:true,messages});
+  assert.equal(input.value,'第一条草稿');
+  assert.deepEqual(events,[]);
+  enter(input);
+  assert.equal(events[0].route,6);
+  assert.equal(events[0].text,'第一条草稿');
+});
+
+test('hover shows one plain text question per chat above the new conversation prompt', () => {
+  const { $, render, events, input } = page(true);
+  const recent = [{id:1,user:'<img src=x>',workspace:'雪栖'}, {id:2,user:'问答',workspace:null}];
+  const s = {...modelState(), editing:false, picking:false, recent};
+  render(s);
+  assert.deepEqual($('recent').querySelectorAll('span').map(el => el.textContent), ['<img src=x>','问答']);
+  assert.equal($('recent').querySelectorAll('img').length, 0);
+  assert.equal($('prompt').textContent, '发起新对话…');
+  assert.ok($('progress').hidden);
+  render({...s, previewOnly:true});
+  assert.ok($('composer').hidden && !$('recent').hidden);
+  render({...s, editing:true});
+  assert.ok($('recent').hidden && !$('composer').hidden);
+  assert.equal(input.placeholder, '发起新对话');
+  render({...s, question});
+  assert.ok($('recent').hidden && !$('question').hidden);
+  assert.deepEqual(events, []);
+});

@@ -55,6 +55,12 @@ if (sidebar) {
   sidebar.hidden = drawers.hidden = true;
   drawers.id = 'workspaceToggle';
 }
+const recent = bubble && section('recent', main);
+if (recent) {
+  recent.hidden = true;
+  recent.ariaLabel = '最近对话';
+  recent.role = 'group';
+}
 const history = section('history', main);
 const stream = section('stream', history);
 stream.tabIndex = 0;
@@ -94,6 +100,7 @@ send.onkeydown = e => {
 const usage = section('usage', main);
 usage.ariaLabel = 'Codex 订阅用量';
 usage.role = 'group';
+const chatDrafts = new Map();
 let last, questionKey = -1, pending, switching = false, sequence = 0;
 let usageKey, planKey, expanded = false;
 let following = true, followedHeight, followedWidth;
@@ -142,7 +149,7 @@ function updateAction() {
   if (bubble) send.ariaLabel = send.title = send.textContent;
   counter.hidden = input.value.length < 7600;
   counter.textContent = counter.hidden ? '' : input.value.length + ' / 8000';
-  input.placeholder = ready ? '给 dodo 发消息' : '可以先写草稿';
+  input.placeholder = ready ? (bubble ? '发起新对话' : '给 dodo 发消息') : '可以先写草稿';
   input.ariaLabel = ready && !busy ? '给 dodo 发消息，按 Enter 发送' : '消息草稿';
   const sample = $('sample');
   if (sample) sample.disabled = busy || !!input.value;
@@ -358,18 +365,40 @@ function renderUsage(limits, stale, ready, source, tokens) {
   }
 }
 
+let recentKey;
+function renderRecent(s, preview) {
+  const turns = preview ? s.recent : null;
+  const key = JSON.stringify([turns, s.route, s.action, s.busy, s.chatId]);
+  if (key === recentKey) return;
+  recentKey = key;
+  recent.replaceChildren();
+  recent.hidden = !turns?.length;
+  if (recent.hidden) return;
+  for (const turn of turns) {
+    const item = button(recent, '', e => {
+      if (e?.detail > 1 || !recent.contains(item) || item.disabled) return;
+      routed({kind:'openRecent', id:turn.id});
+    });
+    item.disabled = !Number.isSafeInteger(turn.id) || (s.busy && turn.id !== s.chatId);
+    item.title = item.disabled ? '本轮结束后可切换对话' : '在工作台继续对话';
+    add(item, 'span', turn.user).title = turn.user;
+    add(item, 'small', turn.workspace || '无项目').title = turn.workspace || '无项目';
+  }
+  recent.scrollTop = 0;
+}
 function renderProgress(s) {
   const plan = s.busy || s.plan?.every(p => p.status === 'completed') ? s.plan : null;
-  const key = JSON.stringify([plan, s.activity, !!s.question, !!s.error, !!s.editing]);
+  const hasRecent = bubble && !recent.hidden;
+  const key = JSON.stringify([plan, s.activity, !!s.question, !!s.error, !!s.editing, !!s.previewOnly, hasRecent]);
   if (key === planKey) return;
   planKey = key;
   const hadFocus = progress.contains(document.activeElement);
   const top = progress.scrollTop;
   progress.replaceChildren();
-  progress.hidden = !plan?.length && !s.activity && (!bubble || !!s.question || !!s.error);
+  progress.hidden = !plan?.length && !s.activity && (!bubble || hasRecent || !!s.question || !!s.error);
   if (!plan?.length) {
     expanded = false;
-    if (!progress.hidden) add(progress, 'div', s.activity || '拖住头顶移动 · 点击身体对话', 'summary');
+    if (!progress.hidden) add(progress, 'div', s.activity || (s.previewOnly ? '暂无对话' : '拖住头顶移动 · 点击身体对话'), 'summary');
     return;
   }
   const active = plan.find(p => p.status === 'inProgress');
@@ -613,7 +642,7 @@ function renderWorkspace(s, capability) {
     ({grant:'记录授权', nextTurn:'撤销授权', stopCurrent:'撤销并请求停止'})[r.change]);
 }
 function createPicker() {
-  const prompt = bubble && button(composer, '给 dodo 发消息…', () => post({kind:'compose'}), 'prompt');
+  const prompt = bubble && button(composer, '发起新对话…', () => post({kind:'compose'}), 'prompt');
   if (prompt) prompt.id = 'prompt';
   const trigger = button(row, '', e => {
     if (e?.detail > 1 || last?.picker?.locked) return;
@@ -698,7 +727,7 @@ function createPicker() {
     tiers.hidden = true;
     list.replaceChildren();
     list.scrollTop = 0;
-    const across = names[service] !== current.provider;
+    const across = !bubble && names[service] !== current.provider;
     const scope = service === 'antigravity' ? '仅对话' : current.access?.next ? '目录写入、联网' : '只读、禁网';
     note.textContent = current.picker.warning || scope + (across ?
       ' · 下次发送会带上近期问答' : ' · 下一条消息生效');
@@ -764,8 +793,8 @@ function createPicker() {
     control.setStyle(s.appearance);
     if (bubble) {
       prompt.hidden = !!s.editing;
-      prompt.textContent = input.value ? '继续编辑草稿…' : s.busy ? '查看对话进度…' : '给 dodo 发消息…';
-      composer.hidden = active || !!s.question;
+      prompt.textContent = input.value ? '继续编辑新对话草稿…' : s.busy ? '查看对话进度…' : '发起新对话…';
+      composer.hidden = !!s.previewOnly || active || !!s.question;
       input.hidden = !s.editing;
     } else if (active) {
       const {top, right} = trigger.getBoundingClientRect();
@@ -801,6 +830,15 @@ const renderPicker = createPicker();
 receive(s => {
   // 复用待答时的布局和输入限制。批准只能走独立的审批消息。
   if (s.approval) s.question = {key:'approval-' + s.approval.key};
+  if (!bubble && s.focusChat && last && last.chatId !== s.chatId) {
+    // 切换历史时不把未发送的文字带进另一条会话。普通新建和换项目仍沿用原草稿。
+    if (input.value) chatDrafts.set(last.chatId, input.value);
+    input.value = chatDrafts.get(s.chatId) || '';
+    chatDrafts.delete(s.chatId);
+    if (chatDrafts.size > 3) chatDrafts.delete(chatDrafts.keys().next().value);
+    pending = null;
+    switching = false;
+  }
   if (last && last.provider !== s.provider) {
     // Both harnesses share this composer. Retire only provider-owned controls.
     pending = null; switching = false;
@@ -809,7 +847,12 @@ receive(s => {
   if (bubble && s.picker) {
     document.body.className = 'bubble enabled' + (s.editing ? ' editing' : '') + (s.picking && !s.picker.locked && !s.question ? ' picking' : '');
   }
-  $('title').textContent = $('title').title = s.title || '雪栖 · dodo';
+  const preview = bubble && Array.isArray(s.recent) && !s.editing && !s.picking && !s.question;
+  if (bubble) {
+    $('open').hidden = !!s.previewOnly;
+    renderRecent(s, preview);
+  }
+  $('title').textContent = $('title').title = preview && s.recent.length ? '最近对话' : s.title || '雪栖 · dodo';
   state.textContent = s.approval ? '等待审批' : s.question ? (s.question.options?.length ? '等你选择' : '等你回答') : s.status;
   provider.textContent = s.provider || 'Codex';
   provider.hidden = state.textContent.includes(provider.textContent);
@@ -841,6 +884,12 @@ receive(s => {
   renderUsage(s.limits, s.limitsStale, s.ready, s.provider, s.tokens);
   renderPicker(s);
   collaboration?.render(s);
+  if (!bubble && s.focusChat) {
+    sidebar.className = '';
+    drawers.ariaExpanded = 'false';
+    follow();
+    if (!s.question && !s.delegation) input.focus();
+  }
   last = {...s};
   updateAction();
   if (bubble) {

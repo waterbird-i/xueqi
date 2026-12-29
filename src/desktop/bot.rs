@@ -1,4 +1,4 @@
-//! 两个页面共用一个会话。桌面雪景始终穿透，仅在原生小窗接收交互。
+//! 浮窗发送时新建对话，历史记录在工作台续聊。桌面雪景始终穿透，仅在原生小窗接收交互。
 use super::codex::Router;
 use super::*;
 use crate::runtime::access::{Access, Change};
@@ -11,11 +11,14 @@ struct Page {
     picking: bool,
     rect: Option<Rect>,
     review: Option<u64>,
+    focus_chat: bool,
 }
 pub(super) struct Bot {
     pub screen: Option<u64>,
     session: Router,
     editing: bool,
+    quick_result: bool,
+    preview_rows: usize,
     resize: bool,
     chat: Page,
     tip: Page,
@@ -42,6 +45,8 @@ impl Bot {
             screen: None,
             session: Router::new(root),
             editing: false,
+            quick_result: false,
+            preview_rows: 0,
             resize: false,
             chat: Page::default(),
             tip: Page::default(),
@@ -232,6 +237,11 @@ impl Desktop {
         }
         self.native.show(id, r, true, id == CHAT);
         self.bot.page(id).rect = Some(r);
+        if id == TIP && self.bot.chat.rect.is_some() {
+            // 悬停预览不改变已打开工作台的焦点或授权确认状态。
+            self.sync_bot_pages([TIP]);
+            return;
+        }
         self.bot.session.start();
         self.inspect_workspace();
         self.sync_bot();
@@ -266,6 +276,9 @@ impl Desktop {
         if let Some(r) = self.bot.page(id).rect.take() {
             self.native.show(id, r, false, false);
         }
+        if id == CHAT && self.bot.tip.rect.is_some() {
+            self.hide_bot(TIP);
+        }
         self.bot.editing = false;
         self.bot.page(id).picking = false;
         self.bot.page(id).review = None;
@@ -283,18 +296,24 @@ impl Desktop {
         self.bot.resize = false;
     }
     fn sync_bot(&mut self) {
-        for id in [CHAT, TIP] {
+        self.sync_bot_pages([CHAT, TIP]);
+    }
+    fn sync_bot_pages(&mut self, pages: impl IntoIterator<Item = u64>) {
+        for id in pages {
             if self.bot.rect(id).is_some() && self.bot.page(id).ready {
                 let picking = self.bot.page(id).picking;
                 let mut data = self
                     .bot
                     .session
-                    .snapshot(id == TIP && !self.bot.editing, picking);
+                    .snapshot(id == TIP && (!self.bot.editing || !self.bot.quick_result), picking);
                 let view = &self.bot.workspace;
                 let mut access = self.bot.session.access_snapshot(id == CHAT);
                 access["saved"] = json!(view.saved.is_some());
                 access["warning"] = json!(view.warning);
                 if id == CHAT {
+                    if std::mem::take(&mut self.bot.chat.focus_chat) {
+                        data["focusChat"] = json!(true);
+                    }
                     if let Some(key) = self.bot.chat.review {
                         if data["approval"]["key"] == key {
                             self.bot.chat.review = None;
@@ -322,6 +341,28 @@ impl Desktop {
                 data["access"] = access;
                 if id == TIP {
                     data["editing"] = json!(self.bot.editing);
+                    if self.bot.chat.rect.is_some() {
+                        data["previewOnly"] = json!(true);
+                        data["question"] = Value::Null;
+                        data["approval"] = Value::Null;
+                    }
+                    if !self.bot.editing
+                        && !picking
+                        && (self.bot.chat.rect.is_some() || !self.bot.session.waiting())
+                    {
+                        let rows = self.bot.session.recent_turns();
+                        if rows.len() != self.bot.preview_rows {
+                            self.bot.preview_rows = rows.len();
+                            self.bot.resize = true;
+                        }
+                        data["recent"] = Value::Array(rows);
+                    }
+                    if self.bot.editing && !self.bot.quick_result && !self.bot.session.busy() {
+                        data["title"] = json!("新对话");
+                        data["messages"] = json!([]);
+                        data["plan"] = Value::Null;
+                        data["activity"] = Value::Null;
+                    }
                 }
                 self.native.send(id, &data.to_string());
             }
@@ -337,11 +378,37 @@ impl Desktop {
         let kind = v["kind"].as_str().unwrap_or("");
         if kind == "ready" {
             self.bot.page(id).ready = true;
+            if id == TIP && self.bot.chat.rect.is_some() {
+                self.sync_bot_pages([TIP]);
+                return;
+            }
             self.bot.session.poll();
             self.sync_bot();
             return;
         }
         if self.bot.rect(id).is_none() || !self.bot.page(id).ready {
+            return;
+        }
+        if id == TIP && kind == "openRecent" && !self.bot.editing && !self.bot.tip.picking {
+            self.bot.session.poll();
+            if (self.bot.chat.rect.is_some() || !self.bot.session.waiting())
+                && self.bot.session.open_recent(&v)
+            {
+                self.bot.chat.focus_chat = true;
+                self.bot.chat.review = None;
+                self.bot.chat.picking = false;
+                if let Some(r) = self.bot.chat.rect {
+                    self.hide_bot(TIP);
+                    self.show_bot(CHAT, r);
+                } else {
+                    self.open_bot();
+                }
+            } else {
+                self.sync_bot();
+            }
+            return;
+        }
+        if id == TIP && self.bot.chat.rect.is_some() && kind != "hide" {
             return;
         }
         match kind {
@@ -353,6 +420,16 @@ impl Desktop {
             }
             "move" if id == CHAT => self.native.move_chat(),
             "compose" if id == TIP && !self.bot.tip.picking && !self.bot.session.waiting() => {
+                self.bot.session.poll();
+                if self.bot.session.waiting() {
+                    self.sync_bot();
+                    return;
+                }
+                if self.bot.session.leave_blocked_chat() {
+                    self.bot.session.start();
+                    self.inspect_workspace();
+                }
+                self.bot.quick_result = self.bot.session.busy();
                 self.bot.editing = true;
                 self.bot.resize = true;
                 if let Some(r) = self.bot.tip.rect {
@@ -393,15 +470,32 @@ impl Desktop {
                     || matches!(kind, "answer" | "decideApproval")
                     || (self.bot.editing && matches!(kind, "send" | "stop" | "retry")) =>
             {
+                // 待发草稿还在本地。先消费停止请求，避免轮询刚好收到就绪回执并发出消息。
+                if self.bot.session.cancel_quick_draft(&v) {
+                    self.sync_bot();
+                    return;
+                }
                 // Apply queued server changes before acting on a WebView snapshot.
                 self.bot.session.poll();
                 if id == CHAT {
                     self.bot.chat.review = None;
                 }
-                // Only the explicitly focused editor may send or stop from the bubble.
-                self.bot
-                    .session
-                    .command(&v, id == TIP && matches!(kind, "answer" | "decideApproval"));
+                if id == TIP && kind == "send" {
+                    if self.bot.session.quick_send(&v) {
+                        self.bot.quick_result = true;
+                        self.bot.chat.focus_chat = true;
+                        self.bot.session.start();
+                        self.inspect_workspace();
+                    }
+                } else {
+                    self.bot
+                        .session
+                        .command(&v, id == TIP && matches!(kind, "answer" | "decideApproval"));
+                    if kind == "new" {
+                        self.bot.session.start();
+                        self.inspect_workspace();
+                    }
+                }
                 self.sync_bot();
             }
             _ => {}
@@ -413,6 +507,22 @@ impl Desktop {
             self.bot.resize = true;
             self.bot.until = self.ms() + 900;
         }
+    }
+    fn hover_over_chat(&self, p: Point) -> Option<u64> {
+        // 工作台会挡住鼠标捕获窗，铺满屏幕时也要能预览。只检查可见轮廓，不接管点击。
+        if !self.bot.rect(CHAT)?.contains(p) || self.native.left_pressed() {
+            return None;
+        }
+        self.surfaces.values().find_map(|s| {
+            let m = s.display.monitor;
+            let target = s
+                .scene
+                .dodo
+                .target(&s.scene.ledges.ground, Some(m.point(p)))?;
+            s.view(self.native.bounds(s.web), Some(p), self.native.bounds(0))
+                .checked(target)
+                .map(|_| m.id)
+        })
     }
     pub(super) fn bot_tick(&mut self) {
         let now = self.ms();
@@ -441,11 +551,10 @@ impl Desktop {
             self.sync_bot()
         }
         let notice = self.bot.session.notice;
-        let fresh = notice != self.bot.last_notice;
-        if self.bot.chat.rect.is_some() {
-            self.bot.last_notice = notice;
+        let chat_open = self.bot.chat.rect.is_some();
+        let fresh = !chat_open && notice != self.bot.last_notice;
+        if chat_open {
             self.bot.chat.rect = self.native.bounds(CHAT).or(self.bot.chat.rect);
-            return;
         }
         if !self.screens_ready
             || !self.life.suspended.is_empty()
@@ -463,7 +572,8 @@ impl Desktop {
             .gate
             .lease
             .filter(|l| l.key.id == crate::hit::DODO && pointer.is_some_and(|p| l.rect.contains(p)))
-            .map(|l| l.key.owner.screen);
+            .map(|l| l.key.owner.screen)
+            .or_else(|| self.hover_over_chat(pointer?));
         if self.bot.hover.map(|v| v.0) != over {
             self.bot.hover = over.map(|id| (id, now))
         }
@@ -518,14 +628,18 @@ impl Desktop {
         };
         self.bot.screen = Some(*id);
         self.bot.resize = false;
-        let height = if self.bot.tip.picking {
+        self.bot.preview_rows = self.bot.session.recent_turns().len();
+        let rows = self.bot.preview_rows as f64;
+        let height = if chat_open {
+            138. + rows * 33.
+        } else if self.bot.tip.picking {
             414.
         } else if self.bot.session.waiting() {
             398.
         } else if self.bot.editing {
             364.
         } else {
-            234.
+            234. + rows * 33.
         };
         #[cfg(target_os = "macos")]
         let (safe, anchor) = (avoid_dock(m, s.area.dock), m.global(bounds));

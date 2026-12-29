@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 mod continuity;
 mod delegate;
 mod gravity;
+mod recent;
 pub(super) use continuity::{entry, visible_prompt};
 mod worker;
 use gravity::Gravity;
@@ -200,6 +201,9 @@ impl Session {
 
 pub(in crate::desktop) struct Router {
     codex: Session,
+    recent: VecDeque<recent::Chat>,
+    chat_id: u64,
+    quick_draft: Option<Draft>,
     ag: Gravity,
     config: PathBuf,
     choice: Option<Choice>,
@@ -231,6 +235,9 @@ impl Router {
         }
         Self {
             codex,
+            recent: VecDeque::new(),
+            chat_id: 0,
+            quick_draft: None,
             ag: Gravity::new(root),
             appearance: std::fs::read(root.join("dodo-appearance.json"))
                 .ok()
@@ -255,7 +262,8 @@ impl Router {
             .is_some_and(|c| c.provider == Provider::Antigravity)
     }
     pub fn busy(&self) -> bool {
-        self.dispatch.is_some()
+        self.quick_draft.is_some()
+            || self.dispatch.is_some()
             || self.ag.running()
             || (!self.using_ag() && (self.codex.busy || self.codex.waiting()))
     }
@@ -321,6 +329,7 @@ impl Router {
         let before = self.codex.notice;
         let mut changed = self.codex.poll();
         changed |= self.codex.poll_catalog();
+        changed |= self.poll_quick_draft();
         let running = self.ag.running();
         changed |= self.ag.poll();
         changed |= self.poll_dispatch();
@@ -351,10 +360,17 @@ impl Router {
         };
         s["provider"] = json!(if ag { "Antigravity" } else { "Codex" });
         s["route"] = json!(self.revision);
+        s["chatId"] = json!(self.chat_id);
         s["appearance"] = json!(self.appearance);
         s["canCollaborate"] = json!(true);
         self.show_conversation(&mut s, compact);
         self.dispatch_snapshot(&mut s, compact);
+        if self.quick_draft.is_some() {
+            s["busy"] = json!(true);
+            s["canStop"] = json!(true);
+            s["canNew"] = json!(false);
+            s["status"] = json!("正在新建对话");
+        }
         if !self.verified() && !self.busy() {
             s["ready"] = json!(false);
             if s["error"].as_str().is_none_or(str::is_empty) {
@@ -466,6 +482,12 @@ impl Router {
         if v["route"] != self.revision {
             return;
         }
+        if self.quick_draft.is_some() {
+            if !tip {
+                self.cancel_quick_draft(v);
+            }
+            return;
+        }
         if kind == "decideApproval" && (self.using_ag() || !self.current_action(v)) {
             return;
         }
@@ -490,22 +512,10 @@ impl Router {
             self.prepare_continuation(v);
         }
         if kind == "new" && !tip {
-            if self.busy() || v["action"] != self.action() {
-                return;
+            if self.current_action(v) && !self.busy() && (self.using_ag() || self.codex.can_new()) {
+                self.replace_chat();
             }
-            if self.using_ag() {
-                // A user-created conversation must not reconnect to a previous native thread.
-                let mut next = Session::new(self.config.parent().unwrap());
-                if next.cwd == self.codex.cwd {
-                    next.policy.saved = self.codex.policy.saved.take();
-                }
-                next.approvals.events = std::mem::take(&mut self.codex.approvals.events);
-                self.codex = next;
-                self.codex.recovery = Recovery::Fresh;
-                self.codex.segment = self.revision;
-            } else if self.codex.can_new() {
-                self.ag.reset();
-            }
+            return;
         }
         if self.using_ag() {
             if !tip {

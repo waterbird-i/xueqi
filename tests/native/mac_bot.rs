@@ -32,6 +32,7 @@ mod mac {
         rect: Rect,
         started: Instant,
         editing: bool,
+        checked_recent: bool,
     }
     impl Check {
         fn step(&mut self, _: Option<u64>) -> io::Result<Option<f64>> {
@@ -50,7 +51,14 @@ mod mac {
                         assert_eq!(state["passThrough"], false);
                         assert_eq!(state["focused"], id == CHAT);
                     }
+                    Some("openRecent") if id == TIP => {
+                        assert_eq!(packet, json!({"kind":"openRecent","route":2,"action":7,"id":12}));
+                        assert!(!self.checked_recent);
+                        self.checked_recent = true;
+                        assert_eq!(self.native.window_status(TIP)["focused"], false);
+                    }
                     Some("compose") if id == TIP => {
+                        assert!(self.checked_recent);
                         self.editing = true;
                         self.rect.h = 364.;
                         self.native.show(TIP, self.rect, true, true);
@@ -75,6 +83,11 @@ mod mac {
                 self.native.send(id, &json!({
                     "ready":true, "provider":"Codex", "status":"就绪", "route":2,
                     "action":7, "editing":self.editing, "busy":false, "messages":[],
+                    "chatId":13, "previewOnly":id == TIP && !self.checked_recent,
+                    "recent":[{"id":13,"user":"同名提问","workspace":"雪栖"},
+                        {"id":12,"user":"同名提问","workspace":null},
+                        {"id":11,"user":"第三问".repeat(32),"workspace":"工作区".repeat(13)}],
+                    "limits":{"primary":{"usedPercent":10},"secondary":{"usedPercent":20}},
                     "picker":{"locked":false,"codex":{"models":[]},"antigravity":{"models":[]}},
                     "access":{"verified":false,"path":"/example"}
                 }).to_string());
@@ -102,14 +115,23 @@ mod mac {
         for id in [TIP, CHAT, CHAT, TIP] {
             let rect = Rect::new(m.work.x + 8., m.work.y + 8.,
                 if id == TIP { 338. } else { 1040. },
-                if id == TIP { 234. } else { 760_f64.min(m.work.h - 16.) });
+                if id == TIP { 333. } else { 760_f64.min(m.work.h - 16.) });
             let html = super::view::bot(id == TIP).replace("</script>", r#"
                 const receiveTest = window.xqPacket;
                 window.xqPacket = raw => {
                     receiveTest(raw);
                     requestAnimationFrame(() => {
                         const prompt = document.getElementById('prompt');
-                        if (prompt && !prompt.hidden) return prompt.click();
+                        if (prompt && !prompt.hidden) {
+                            const recent = document.getElementById('recent');
+                            const usage = document.getElementById('usage');
+                            if (recent.children.length !== 3 || recent.scrollWidth > recent.clientWidth + 1 ||
+                                recent.getBoundingClientRect().bottom > usage.getBoundingClientRect().top ||
+                                !recent.innerText.includes('无项目') || document.body.scrollHeight > innerHeight)
+                                throw Error('recent layout '+[innerHeight,document.body.scrollHeight,recent.scrollWidth]);
+                            if (document.getElementById('composer').hidden) return recent.children[1].click();
+                            return prompt.click();
+                        }
                         const input = document.querySelector('textarea');
                         input.focus();
                         input.value = '雪栖测试';
@@ -126,13 +148,13 @@ mod mac {
                 assert_eq!(native.bounds(id), Some(rect));
             });
             let (check, result) = Native::drive(
-                Check { native, id, rect, started: Instant::now(), editing: false },
+                Check { native, id, rect, started: Instant::now(), editing: false, checked_recent: false },
                 Check::step,
             );
             result.unwrap();
             native = check.native;
         }
         scope(|| drop(native));
-        println!("mac_bot passed: bubble, compose, chat, focus, IME, send, hide, reopen, recreate");
+        println!("mac_bot passed: recent, bubble, compose, chat, focus, IME, send, hide, reopen, recreate");
     }
 }

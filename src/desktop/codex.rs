@@ -184,6 +184,7 @@ pub(super) struct Session {
     cwd: PathBuf,
     saved: PathBuf,
     thread: String,
+    resume_target: Option<(String, bool)>,
     turn: String,
     recovery: Recovery,
     // Keep the saved pointer until the first replacement turn is accepted.
@@ -284,6 +285,7 @@ impl Session {
             cwd,
             saved: root.join("dodo-thread.json"),
             thread: String::new(),
+            resume_target: None,
             turn: String::new(),
             recovery: Recovery::Normal,
             pending_new: false,
@@ -417,9 +419,12 @@ impl Session {
         self.checking_activity = None;
         self.retired.clear();
         self.history.clear();
-        self.hidden.clear();
         self.awaiting_full = None;
-        self.messages.clear();
+        // 选中的本地记录在恢复期间仍可查看。服务确认后由 restore 整体替换。
+        if self.resume_target.is_none() || self.pending_new {
+            self.hidden.clear();
+            self.messages.clear();
+        }
         self.plan = Value::Null;
         self.accepted = None;
     }
@@ -671,6 +676,7 @@ impl Session {
                 // Keep the recovery pointer until a new turn has actually been accepted.
                 self.action += 1;
                 self.pending_new = true;
+                self.resume_target = None;
                 if !self.thread.is_empty() {
                     self.previous_threads.insert(self.thread.clone());
                 }
@@ -996,7 +1002,10 @@ impl Session {
         }
         let skip = self.recovery == Recovery::Fresh;
         self.recovery = Recovery::Normal;
-        if !skip && let Some((thread, has_tool)) = self.saved_session() {
+        if !skip
+            && let Some((thread, has_tool)) =
+                self.resume_target.clone().or_else(|| self.saved_session())
+        {
             self.has_delegate_tool = has_tool;
             self.thread = thread;
             self.thread_start(true);
@@ -1141,6 +1150,9 @@ impl Session {
             return;
         }
         self.pending_new = false;
+        if self.resume_target.is_some() {
+            self.resume_target = Some((self.thread.clone(), self.has_delegate_tool));
+        }
         self.handoff = None;
         self.turn_segments.insert(self.turn.clone(), self.segment);
         if let Some(draft) = self.draft.take() {

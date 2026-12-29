@@ -300,7 +300,7 @@ pub(super) struct Gravity {
     login: Option<Child>,
     run: Option<Run>,
     pub(super) action: u64,
-    conversation: Option<String>,
+    pub(super) conversation: Option<String>,
     pub(super) messages: Vec<Value>,
     pub(super) segment: u64,
     pub(super) handoff: Option<String>,

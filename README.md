@@ -22,7 +22,9 @@
 
 ## 和 dodo 玩
 
-**和 dodo 聊天。** v0.3.8 的 Windows 和 macOS 版均支持对话。点击黑白 dodo 的身体打开对话，拖动头顶可以移动它。点「发送」左侧的模型名，可以在当前对话中切换 Codex 和 Antigravity，草稿和消息都会保留。跨服务切换后，下次发送时会把近期问答一并交给新服务。要从空白上下文开始，请先点「新对话」。
+**和 dodo 聊天。** v0.3.9 的 Windows 和 macOS 版均支持对话。点击黑白 dodo 的身体打开对话，拖动头顶可以移动它。点「发送」左侧的模型名，可以在当前对话中切换 Codex 和 Antigravity，草稿和消息都会保留。跨服务切换后，下次发送时会把近期问答一并交给新服务。要从空白上下文开始，请先点「新对话」。
+
+悬停在 dodo 上，浮窗顶部会列出本次运行中最近的 3 个对话。点一条记录可回到工作台续聊。直接在浮窗发送消息，每次都会开启新对话。
 
 请先安装并登录对应的 CLI。发送消息会使用相应账号的额度。开启「⇄ 协作」后，你可以在发送给另一位助手前检查和修改任务。[了解模型选择和双向协作](BOT.md)
 
@@ -72,13 +74,13 @@
 
 ## 下载和安装
 
-[雪栖 v0.3.8](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.8) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.8/SHA256SUMS)
+[雪栖 v0.3.9](https://github.com/waterbird-i/xueqi/releases/tag/v0.3.9) · [SHA256SUMS](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/SHA256SUMS)
 
 | 设备 | 下载 |
 | --- | --- |
-| macOS · Apple 芯片 | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.8/Xueqi-0.3.8-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.8/Xueqi-0.3.8-macOS-arm64.zip) |
-| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.8/Xueqi-0.3.8-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.8/Xueqi-0.3.8-macOS-x64.zip) |
-| Windows x64 | [安装版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.8/Xueqi-0.3.8-Windows-x64-Setup.exe) · [便携版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.8/Xueqi-0.3.8-Windows-x64-Portable.exe) |
+| macOS · Apple 芯片 | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-arm64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-arm64.zip) |
+| macOS · Intel | [DMG](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-x64.dmg) · [ZIP](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-macOS-x64.zip) |
+| Windows x64 | [安装版 Setup](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-Windows-x64-Setup.exe) · [便携版 Portable](https://github.com/waterbird-i/xueqi/releases/download/v0.3.9/Xueqi-0.3.9-Windows-x64-Portable.exe) |
 
 - **macOS 13 或以上** — 打开 DMG，将其中的应用拖到「应用程序」，双击打开。也可解压 ZIP 后打开其中的应用。
 - **Windows x64** — 安装版仅为当前用户安装。便携版可直接运行。需要 WebView2 Runtime 和可用的 WebGL 2。

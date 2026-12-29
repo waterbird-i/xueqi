@@ -73,6 +73,7 @@ mod tests {
         });
         r.command(&json!({"kind":"new","route":0,"action":0}), false);
         assert!(r.context(true).is_none());
+        assert_eq!(r.recent_turns()[0]["user"], "follow up");
         assert_eq!(r.snapshot(false, false)["messages"], json!([]));
     }
     #[test]
@@ -143,6 +144,13 @@ impl Router {
             .collect();
         rows.sort_by_key(|(m, _)| segment(m));
         rows
+    }
+
+    pub(super) fn latest_question(&self) -> Option<&str> {
+        self.codex.messages.iter().chain(&self.ag.messages)
+            .filter(|m| m["role"] == "user" && nonempty(&m["text"]).is_some())
+            .max_by_key(|m| segment(m))
+            .and_then(|m| m["text"].as_str())
     }
 
     pub(super) fn show_conversation(&self, s: &mut Value, compact: bool) {
