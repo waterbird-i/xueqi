@@ -1,5 +1,5 @@
 //! Win32 主线程窗口、托盘和消息泵。物理像素矩形读回失败时拒绝命中。
-use super::{Display, Event, PanelSource, ScreenNotice, ScreenSource, post};
+use super::{BOT_BUBBLE, BOT_CHAT, Display, Event, PanelSource, ScreenNotice, ScreenSource, post};
 use crate::{
     geometry::{Area, Monitor, Point, Rect, Taskbar, Window},
     hit::HitWindow,
@@ -49,8 +49,6 @@ const UNDER: isize = 5;
 const MODAL: isize = 6;
 const CHAT: isize = 7;
 const BUBBLE: isize = 8;
-pub(crate) const BOT_CHAT: u64 = 0x7fff_fff0;
-pub(crate) const BOT_BUBBLE: u64 = BOT_CHAT + 1;
 fn page_role(id: u64) -> isize {
     match id {
         0 => PANEL,

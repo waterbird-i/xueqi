@@ -46,6 +46,15 @@ impl Companion {
         if !moved {
             return;
         }
+        // 只有主动松手才抛出。取消拖拽仍走 release，慢放仍可吸附到窗沿。
+        if let (Some(swing), Some(air)) = (self.events.swing, &mut self.events.air) {
+            let velocity = swing.release_velocity(Point::new(self.lx, air.y));
+            if velocity != Point::default() {
+                self.events.flight_vx = velocity.x;
+                air.vy = velocity.y;
+                return;
+            }
+        }
         let from = self.position(&l.ground);
         let mut best = f64::INFINITY;
         for r in &l.list {
@@ -91,7 +100,7 @@ impl Companion {
             if from.y > crust(from.x) || to.y < crust(to.x) {
                 continue;
             }
-            // 靠近 Dock 边缘时原有落地轨迹会略微横移，按线段与积雪表面求交。
+            // 横飞时按脚底经过的线段与积雪表面求交。
             let mut x = from.x;
             if from.x != to.x {
                 let (mut low, mut high) = (0., 1.);
@@ -143,7 +152,24 @@ impl Companion {
         }
         let landing = |x: f64| safe_foot(&l.ground, x).max(lo + 34.).min(hi - 34.);
         if let Some(air) = &mut self.events.air {
-            air.to = landing(air.to);
+            if air.vy < 0. {
+                // 按头顶剩余空间限制上抛速度，让弧线在屏幕内自然到达最高点。
+                let ceiling = l.area.top_limit.max(l.area.clip.y) + 68.;
+                let height = (air.y - ceiling).max(0.);
+                air.vy = air.vy.max(-(2. * Air::GRAVITY * height).sqrt());
+            }
+            let vx = &mut self.events.flight_vx;
+            if *vx != 0. {
+                // 对水平阻力做时间积分。先更新轨迹，step_events 再移动脚底，保留窗沿检测起点。
+                let decay = (-0.85 * dt).exp();
+                air.from = (air.from + *vx * (1. - decay) / 0.85)
+                    .max(lo + 34.)
+                    .min(hi - 34.);
+                *vx *= decay;
+                air.to = landing(air.from);
+            } else {
+                air.to = landing(air.to);
+            }
         }
         let Some(p) = &mut self.events.perch else {
             return;

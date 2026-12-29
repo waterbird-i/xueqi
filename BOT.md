@@ -1,6 +1,10 @@
-# 雪栖 · dodo 对话指南（Windows）
+# 雪栖 · dodo 对话指南（Windows 与 macOS）
 
-请先[安装或更新雪栖](README.md#下载和安装)，再安装并登录要使用的 Codex 或 Antigravity CLI。Windows 版需要 WebView2 Runtime。只玩雪或与 dodo 互动无需安装 CLI。
+从 v0.3.8 起，Windows 和 macOS 均支持对话工作台。Windows 版需要 WebView2 Runtime，Mac 使用系统 WebKit。只玩雪或打开工作台无需安装 CLI。
+
+要对话，请先安装并登录对应的 Codex 或 Antigravity CLI。第一次点击黑白 dodo 的身体、从设置打开「dodo 对话」或悬停约 350 毫秒唤起浮窗时，雪栖会连接上次选择的服务，默认是 Codex。打开模型列表时可发现另一服务。连接不会自动登录、替你发送消息或接管其他终端的会话。
+
+macOS 依次在 `~/.local/bin`、`/opt/homebrew/bin`、`/usr/local/bin` 和启动环境 PATH 的绝对目录中查找 `codex` 与 `agy`。支持指向可执行文件的符号链接，排除工作目录内的候选程序。从 Finder 启动时不会加载交互式 shell 配置。若终端能用而雪栖提示找不到，请先核对实际安装位置。
 
 1. 选择黑白 dodo。点击身体打开工作台，点右下角「发送」左侧的模型名切换模型。按 Esc 或点击面板外可取消选择，保留草稿。悬停浮窗底部也能切换模型。
 2. 选 Codex 或 Antigravity，再选模型与思考强度，点「应用」。本机保存选择，从下一轮生效。正在执行或等待选项时，请先结束当前轮次。
@@ -9,7 +13,7 @@
 
 ## 工作台与目录授权
 
-**当前构建仍以只读、禁网方式运行 Codex。** 目标 Windows CLI 的沙箱范围和「仅允许本次」尚未通过实机验收。你可以在工作台记录或撤销授权，保存后仍以「当前会话」和「Codex 下轮」显示的实际范围为准。当前构建会自动拒绝越界请求。
+**当前构建中，Codex 的工具执行环境只读、禁网。** 模型服务通信仍可用。两个平台都未放行写入与联网。macOS 上实测 Codex CLI 0.180.0 没有在建连回包中明确列出要求的可写目录，普通越界写入可能直接被拒绝。工作台可记录和撤销授权，保存后以「当前会话」和「Codex 下轮」显示的实际范围为准。未通过验证时，越界请求自动拒绝。
 
 工作台右侧显示实际工作目录。窄屏点标题下的「目录与权限」展开。程序从安装位置向上寻找含 `.git` 的目录，找不到时使用雪栖数据目录下的 `workspace`。当前不支持在页面选择目录。
 
@@ -37,18 +41,22 @@
 点模型名后选「样式」。可以预览悬停胶囊、游标推子、光谱轨道、谐波脉冲和经典分段，切换底部氛围光与中文档位。外观会自动保存在本机，预览不影响实际档位。点「完成」返回后，在实际档位上点击、拖动或按方向键，再点「应用」。
 
 ## Codex
-使用已有的 codex.exe 和本机登录。浮窗按 app-server 返回的模型与思考档位显示。若切换账号后原选项不可用，请刷新列表并重新选择。支持结构化选择、计划和服务返回的用量。首次新轮次确认后更新恢复记录。作为独立协作方时，Codex 始终只读、禁网，不继承主会话授权。
+使用已有的 Codex CLI 和本机登录。浮窗按 app-server 返回的模型与思考档位显示。若切换账号后原选项不可用，请刷新列表并重新选择。支持结构化选择、计划和服务返回的用量。首次新轮次确认后更新恢复记录。作为独立协作方时，Codex 始终只读、禁网，不继承主会话授权。
 
 ## Antigravity
-使用本机 Antigravity CLI。优先找 %LOCALAPPDATA%\agy\bin\agy.exe，然后查 PATH。若未登录，点「登录 Antigravity」并在官方流程完成登录，再悬停打开列表。右上角可以刷新。如果只有 IDE，请从 https://antigravity.google/docs/cli/getting-started/ 获取官方 CLI。
+使用本机 Antigravity CLI。Windows 优先找 %LOCALAPPDATA%\agy\bin\agy.exe，然后查 PATH。若未登录，点「登录 Antigravity」并在官方流程完成登录，再悬停打开列表。右上角可以刷新。如果只有 IDE，请从 https://antigravity.google/docs/cli/getting-started/ 获取官方 CLI。
 仅提供对话，使用独立目录，向 CLI 请求禁用文件读写、终端命令、MCP 和 URL 工具。回复在该轮结束后显示。上下文在当前运行期间通过专属 conversation ID 续接，重启后从新会话开始。显示 CLI 返回的本轮 token 数，不推算订阅百分比。此包不含任何账号或第三方 CLI。
 
-## 自动隐藏任务栏
+## Dock 与自动隐藏任务栏
+
+macOS 按屏幕可用区域和 Dock 的实际位置放置窗口。浮窗刚出现时不会抢焦点，点「给 dodo 发消息」后才能输入。工作台可拖动标题栏，按 ⌘W 收起。
 
 Windows 底部任务栏呼出时，地面积雪、脚印、落地雪球和 dodo 跟着上沿移动。dodo 的脚保持贴地，身体和膝盖在升降后逐渐回稳。窗沿、空中物体和正在拖动的角色保留自己的运动。正在等待选择的浮窗会预留任务栏空间。
 
 自动隐藏时继续给系统保留 6 个物理像素。若 Windows 只报告最终位置，升起时优先避开任务栏，收起时补一段短过渡。关闭系统界面动画时，取消额外过渡和身体回弹。
 
 ## 开发
+
+在已解锁的 macOS 桌面运行 `cargo test --locked --test mac_bot -- --native-dodo`，用离线页面验证 AppKit 和 WebKit 窗口。已安装并登录两个 CLI 时，可用 `cargo test --locked --lib mac_local_catalogs -- --ignored --test-threads=1` 读取真实模型目录。此项会连接本机服务，不发送对话。要验证 Finder 启动时的路径发现，请为测试程序使用精简的 PATH。
 
 使用 Rust 1.94+。Windows GNU 工具链需要 GNU binutils 的 as、dlltool、windres。构建命令为 cargo build --locked --release。运行时把 webview2-com-sys 0.39.1 的 x64/WebView2Loader.dll 放在可执行文件旁。运行 cargo test --locked --lib --tests 做离线测试。使用 cargo test --locked --lib native_ -- --ignored --test-threads=1 验证 WebView2 窗口，使用 node --test tools/bot.test.mjs tools/labels.test.mjs 测试页面。live_choice_roundtrip 消耗真实模型额度，需单独选择执行。

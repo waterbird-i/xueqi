@@ -16,6 +16,8 @@ typedef uint64_t ID;
 typedef struct { double x, y, w, h; } XRect;
 typedef struct { double x, y; } XPoint;
 extern void xq_native(uint32_t type, ID identifier, double x, double y, const char *text);
+extern uint8_t xq_bot_role(ID key);
+enum { XQChat = 1, XQBubble = 2 };
 enum { Web = 1, Lost, Command, Blur, Screen, Sleep, Wake, Down, Move, Up, Cancel, Pulse, Drop, Picked, Snapshot, Hover, Hide };
 // Command 的编号字段与 platform/mac.rs 对齐，只记录命令来源，不记录键值或其他窗口。
 enum { FromTray = 1, FromTrayMenu, FromAppMenu, FromShortcut, FromTermination };
@@ -91,12 +93,50 @@ static void pathsEvent(uint32_t type, ID ticket, NSArray<NSURL *> *urls, double 
 
 @interface XQPanel : NSPanel
 @property BOOL acceptsKey;
+@property ID botID;
+@property BOOL bubble;
+@property(strong) NSEvent *titlePress;
 @end
 @implementation XQPanel
 - (BOOL)canBecomeKeyWindow { return self.acceptsKey; }
 - (BOOL)canBecomeMainWindow { return NO; }
 - (NSRect)constrainFrameRect:(NSRect)frame toScreen:(NSScreen *)screen { return frame; }
+- (void)sendEvent:(NSEvent *)event {
+    // 标题栏由 WebKit 命中，收到异步 move 消息时仍须使用本窗原始按下事件。
+    if (self.botID && !self.bubble) {
+        if (event.type == NSEventTypeLeftMouseDown) self.titlePress = event;
+        if (event.type == NSEventTypeLeftMouseUp) self.titlePress = nil;
+    }
+    [super sendEvent:event];
+}
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+    if (self.botID && self.keyWindow &&
+        (event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask) == NSEventModifierFlagCommand) {
+        NSString *key = event.charactersIgnoringModifiers.lowercaseString;
+        if ([key isEqualToString:@"w"]) {
+            xq_native(Hide, self.botID, 0, 0, NULL);
+            return YES;
+        }
+        SEL action = NULL;
+        if ([key isEqualToString:@"a"]) action = @selector(selectAll:);
+        if ([key isEqualToString:@"c"]) action = @selector(copy:);
+        if ([key isEqualToString:@"v"]) action = @selector(paste:);
+        if ([key isEqualToString:@"x"]) action = @selector(cut:);
+        if (action && [NSApp sendAction:action to:nil from:self]) return YES;
+    }
+    return [super performKeyEquivalent:event];
+}
 @end
+
+void xq_move_chat(ID key) {
+    XQPanel *win = (XQPanel *)surfaces[@(key)];
+    NSEvent *press = win.titlePress;
+    win.titlePress = nil;
+    if (win.botID == key && !win.bubble && win.visible && press && press.window == win &&
+        trustedGeometry() && !inMenu && (NSEvent.pressedMouseButtons & 1)) {
+        [win performWindowDragWithEvent:press];
+    }
+}
 
 static XQPanel *makePanel(XRect bounds, BOOL settings) {
     NSWindowStyleMask style = NSWindowStyleMaskBorderless;
@@ -284,6 +324,9 @@ int xq_arm(ID token, ID screen, XRect bounds) {
 @end
 @implementation XQView
 - (NSMenu *)menuForEvent:(NSEvent *)event { return nil; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+    return xq_bot_role(self.identifierNumber) != 0 || [super acceptsFirstMouse:event];
+}
 @end
 
 // 保留 WebKit 的原生点击、滚动和可访问性。只让最外层材质视图注册目录拖放。
@@ -482,6 +525,13 @@ static XQBridge *bridge;
     // 另一块屏的渲染进程掉线，不应取消当前屏已经接手的拖拽。
     if (page.screenNumber && page.screenNumber == hitScreen) invalidate();
     xq_native(Lost, page.identifierNumber, 0, 0, NULL);
+}
+- (BOOL)windowShouldClose:(NSWindow *)sender {
+    if ([sender isKindOfClass:XQPanel.class] && ((XQPanel *)sender).botID) {
+        xq_native(Hide, ((XQPanel *)sender).botID, 0, 0, NULL);
+        return NO;
+    }
+    return YES;
 }
 - (void)windowDidResignKey:(NSNotification *)n {
     if (n.object == surfaces[@0]) forgetPanelFocus();
@@ -914,7 +964,8 @@ void xq_metal_draw(ID key,const XQDraw *f) {
 void xq_create(ID key, ID screen, XRect bounds, const char *html) {
     if (surfaces[@(key)]) xq_close(key);
     BOOL panel = key == 0;
-    XQPanel *win = makePanel(bounds, panel);
+    uint8_t role = xq_bot_role(key);
+    XQPanel *win = makePanel(bounds, panel || role == XQChat);
     WKWebViewConfiguration *cfg = [WKWebViewConfiguration new];
     cfg.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     cfg.preferences.javaScriptCanOpenWindowsAutomatically = NO;
@@ -928,7 +979,16 @@ void xq_create(ID key, ID screen, XRect bounds, const char *html) {
     page.allowsBackForwardNavigationGestures = NO;
     page.allowsMagnification = NO;
     page.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    if (panel) {
+    if (role) {
+        win.botID = key;
+        win.bubble = role == XQBubble;
+        win.level = NSScreenSaverWindowLevel + 2;
+        win.movable = role == XQChat;
+        win.delegate = bridge;
+        win.contentView = page;
+        win.ignoresMouseEvents = NO;
+        removeWebDestinations(page);
+    } else if (panel) {
         XQMaterial *material = [[XQMaterial alloc] initWithFrame:page.frame];
         material.material = NSVisualEffectMaterialHUDWindow;
         material.blendingMode = NSVisualEffectBlendingModeBehindWindow;
@@ -965,6 +1025,7 @@ static NSWindowCollectionBehavior skyBehavior(void) {
 }
 int xq_canvas(ID key,XRect *out) {
     NSPanel *win = surfaces[@(key)];
+    if (xq_bot_role(key)) return 0;
     if (!ownsCanvas(key,win)) {
         // 即便页面对象丢失，表中本应用的旧窗也不能抢占桌面。
         if (key && win) { win.ignoresMouseEvents=YES; if (win.visible) [win orderOut:nil]; }
@@ -1048,7 +1109,7 @@ static void deliverPanelFocus(void) {
 }
 typedef NS_ENUM(uint8_t, XQRequest) { XQDisplay, XQExplicit, XQMenu };
 void xq_show(ID key, XRect bounds, bool visible, bool focus, XQRequest request) {
-    NSPanel *win = surfaces[@(key)];
+    XQPanel *win = (XQPanel *)surfaces[@(key)];
     // 跟踪结束前最后一拍的动作可能在闭合后才出队。即使已撤销也不能当作新请求。
     BOOL dispatched = !key && request == XQMenu && queuedPanelOpens;
     if (dispatched) queuedPanelOpens--;
@@ -1058,6 +1119,25 @@ void xq_show(ID key, XRect bounds, bool visible, bool focus, XQRequest request) 
     }
     if (!key && (!dispatched || !win || !visible || !focus)) forgetPanelFocus();
     if (!win) return;
+    if (win.botID) {
+        if (!visible || !trustedGeometry() || passive) {
+            win.titlePress = nil;
+            [win orderOut:nil];
+            return;
+        }
+        if (!NSEqualRects(win.frame,cocoa(bounds))) [win setFrame:cocoa(bounds) display:NO];
+        // 浮窗只在点入编辑器时主动取焦。调整尺寸时保留已有的输入焦点。
+        win.acceptsKey = !win.bubble || focus || win.keyWindow;
+        if (focus && !inMenu) {
+            forgetPanelFocus();
+            if (!win.bubble) [NSApp activateIgnoringOtherApps:YES];
+            [win makeKeyAndOrderFront:nil];
+            [win makeFirstResponder:pages[@(key)]];
+        } else {
+            [win orderFrontRegardless];
+        }
+        return;
+    }
     showingWindow++;
     if (key) {
         win.ignoresMouseEvents=YES;
@@ -1088,8 +1168,8 @@ void xq_show(ID key, XRect bounds, bool visible, bool focus, XQRequest request) 
     showingWindow--;
 }
 bool xq_bounds(ID key, XRect *out) {
-    if (key) return xq_canvas(key,out)==1;
     NSPanel *win = surfaces[@(key)];
+    if (key && !xq_bot_role(key)) return xq_canvas(key,out)==1;
     if (!win || !win.visible) return false;
     *out = global([win convertRectToScreen:win.contentView.frame]);
     return true;

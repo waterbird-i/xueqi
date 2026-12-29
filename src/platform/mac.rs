@@ -38,6 +38,7 @@ unsafe extern "C" {
     fn xq_display_awake() -> bool;
     fn xq_front_fullscreen() -> bool;
     fn xq_create(id: u64, screen: u64, bounds: Rect, html: *const c_char);
+    fn xq_move_chat(id: u64);
     fn xq_close(id: u64);
     fn xq_show(id: u64, bounds: Rect, show: bool, focus: bool, request: Request);
     fn xq_panel_focus_boundary(generation: u64, allowed: bool);
@@ -62,6 +63,14 @@ unsafe extern "C" {
     fn xq_icon_copy(folder: *const c_char, len: &mut usize) -> *mut u8;
 }
 
+#[unsafe(no_mangle)]
+extern "C" fn xq_bot_role(id: u64) -> u8 {
+    match id {
+        super::BOT_CHAT => 1,
+        super::BOT_BUBBLE => 2,
+        _ => 0,
+    }
+}
 #[unsafe(no_mangle)]
 extern "C" fn xq_drop_ticket(x: f64, y: f64) -> u64 {
     super::drop_ticket(Point::new(x, y)).unwrap_or_default()
@@ -243,6 +252,9 @@ impl Native {
         let html = CString::new(html).map_err(io::Error::other)?;
         unsafe { xq_create(id, screen, bounds, html.as_ptr()) };
         Ok(())
+    }
+    pub fn move_chat(&self) {
+        unsafe { xq_move_chat(super::BOT_CHAT) }
     }
     pub fn close(&mut self, id: u64) {
         unsafe { xq_close(id) }

@@ -572,12 +572,12 @@ function renderWorkspace(s, capability) {
   line('Codex 下轮', a.next ? '目录写入、联网' : '只读、禁网');
   if (a.warning) add(scope, 'small', a.warning, 'caution');
   if (a.saved || a.retry) {
-    if (a.saved) add(scope, 'small', !a.verified ? '已记录，尚未生效。此版本未通过 Windows CLI 验证。' :
+    if (a.saved) add(scope, 'small', !a.verified ? '已记录，尚未生效。当前 Codex CLI 尚未通过目录权限验证。' :
       a.next ? '已记住此目录的授权，直至你主动撤销。' : '已保存的授权未生效。');
     if (a.canStop) add(scope, 'small', '仅撤销从下一轮生效。停止本轮无法撤回已完成的操作。');
     revokeControls(add(scope, 'div', '', 'scope-actions'), s);
   } else if (s.provider !== 'Antigravity') {
-    if (!a.verified) add(scope, 'small', '此版本尚未完成 Windows CLI 验证，记录授权后仍保持只读。');
+    if (!a.verified) add(scope, 'small', '当前 Codex CLI 尚未通过目录权限验证，记录授权后仍保持只读。');
     if (a.current) add(scope, 'small', '已撤销。当前轮次仍可写入和联网，可在输入区停止本轮。', 'caution');
     const controls = add(scope, 'div', '', 'scope-actions');
     const grant = button(controls, '授权目录写入和联网', () => {

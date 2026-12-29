@@ -1,6 +1,6 @@
 [package]
 name = "xueqi-rust"
-version = "0.3.7"
+version = "0.3.8"
 edition = "2024"
 rust-version = "1.94"
 description = "雪栖 · 透明桌面雪景和互动伙伴"
@@ -32,6 +32,12 @@ windows-sys = { version = "0.61", features = [
 
 [build-dependencies]
 cc = "1"
+
+# AppKit 要求主线程运行，普通 Rust 测试线程不能创建窗口。
+[[test]]
+name = "mac_bot"
+path = "tests/native/mac_bot.rs"
+harness = false
 
 [profile.release]
 lto = "thin"

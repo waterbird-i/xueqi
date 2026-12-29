@@ -2,7 +2,6 @@
 use crate::{companion::Character, scene::Command, settings::Settings};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-#[cfg(any(windows, test))]
 pub(crate) mod access;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -22,7 +21,6 @@ pub struct State {
     pub next_plow_at: u64,
     pub first_run: bool,
     pub folders: BTreeMap<PathBuf, Value>,
-    #[cfg(any(windows, test))]
     #[serde(skip_serializing_if = "Value::is_null")]
     pub dodo_access: Value,
 }
@@ -34,7 +32,6 @@ impl Default for State {
             next_plow_at: 0,
             first_run: true,
             folders: BTreeMap::new(),
-            #[cfg(any(windows, test))]
             dodo_access: Value::Null,
         }
     }
@@ -47,7 +44,6 @@ impl State {
             next_plow_at: v["nextPlowAt"].as_u64().unwrap_or(0),
             first_run: v["firstRun"].as_bool().unwrap_or(true),
             // 不从隔离副本继承授权。原样保留未知版本，但仅接受已知格式。
-            #[cfg(any(windows, test))]
             dodo_access: if external_copy {
                 Value::Null
             } else {

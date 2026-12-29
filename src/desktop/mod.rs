@@ -17,10 +17,8 @@ use crate::{
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, io, time::Instant};
 
-#[cfg(windows)]
 mod bot;
 mod christmas;
-#[cfg(windows)]
 mod codex;
 mod cycle;
 mod events;
@@ -36,7 +34,6 @@ fn create_sky(native: &mut Native, web: u64, screen: u64, bounds: Rect) -> io::R
 }
 
 pub struct Desktop {
-    #[cfg(windows)]
     bot: bot::Bot,
     native: Native,
     store: Store,
@@ -92,7 +89,6 @@ impl Desktop {
         let mut panel = Panel::default();
         panel.style = folders::load_style(&store);
         let mut app = Self {
-            #[cfg(windows)]
             bot: bot::Bot::new(&store.root),
             native,
             store,
@@ -194,7 +190,6 @@ impl Desktop {
             .get_mut(&evt.key.owner.screen)
             .filter(|s| s.owner == evt.key.owner)
             .is_some_and(|s| s.scene.drag(evt));
-        #[cfg(windows)]
         if accepted && self.surfaces[&evt.key.owner.screen].scene.bot_clicked {
             self.bot.screen = Some(evt.key.owner.screen);
             self.open_bot();
@@ -339,6 +334,10 @@ impl Desktop {
             );
         }
         self.sync_calendar();
+        #[cfg(target_os = "macos")]
+        if reflow {
+            self.reflow_bot();
+        }
         if self.panel.shown && self.screens_ready && reflow {
             let bounds = self.panel_bounds();
             if self.native.bounds(0) != Some(bounds) {
@@ -384,6 +383,10 @@ impl Desktop {
                 if let Some(s) = self.surfaces.get_mut(&m.id) {
                     s.invalidate(now);
                     s.area = a;
+                }
+                #[cfg(target_os = "macos")]
+                if self.bot.screen == Some(m.id) {
+                    self.reflow_bot();
                 }
                 self.report("edges", json!({"screen":m.id,"area":a}));
             }

@@ -218,8 +218,8 @@ pub use mac::{Native, scope};
 mod windows;
 #[cfg(windows)]
 pub(crate) use windows::taskbar_animations;
-#[cfg(windows)]
-pub(crate) use windows::{BOT_BUBBLE, BOT_CHAT};
+pub(crate) const BOT_CHAT: u64 = 0x7fff_fff0;
+pub(crate) const BOT_BUBBLE: u64 = BOT_CHAT + 1;
 #[cfg(windows)]
 pub use windows::{Native, scope};
 

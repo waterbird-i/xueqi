@@ -68,6 +68,27 @@ impl Bot {
         }
     }
 }
+#[cfg(target_os = "macos")]
+fn avoid_dock(mut m: Monitor, dock: Option<crate::geometry::Dock>) -> Monitor {
+    use crate::geometry::Edge;
+    if let Some(dock) = dock {
+        let r = m.global(dock.rect);
+        let mut area = m.work;
+        match dock.edge {
+            Edge::Bottom => area.h = area.bottom().min(r.y) - area.y,
+            Edge::Right => area.w = area.right().min(r.x) - area.x,
+            Edge::Left => {
+                let right = area.right();
+                area.x = area.x.max(r.right());
+                area.w = right - area.x;
+            }
+        }
+        if area.valid() {
+            m.work = area;
+        }
+    }
+    m
+}
 fn place(m: Monitor, anchor: Option<Rect>, height: f64) -> Rect {
     let area = m.work;
     let s = m.ratio();
@@ -221,7 +242,25 @@ impl Desktop {
         };
         self.hide_bot(TIP);
         self.bot.screen = Some(m.id);
+        #[cfg(target_os = "macos")]
+        let m = avoid_dock(m, self.surfaces.get(&m.id).and_then(|s| s.area.dock));
         self.show_bot(CHAT, place(m, None, 760.));
+    }
+    #[cfg(target_os = "macos")]
+    pub(super) fn reflow_bot(&mut self) {
+        if self.bot.tip.rect.is_some() {
+            self.bot.resize = true;
+        }
+        if let Some(r) = self.bot.chat.rect {
+            let center = Point::new(r.x + r.w / 2., r.y + r.h / 2.);
+            if let Some(m) = nearest(&self.displays, Some(center)) {
+                let m = avoid_dock(m, self.surfaces.get(&m.id).and_then(|s| s.area.dock));
+                let bounds = if m.work.covers(r) { r } else { place(m, None, 760.) };
+                self.native.show(CHAT, bounds, true, false);
+                self.bot.chat.rect = Some(bounds);
+                self.bot.screen = Some(m.id);
+            }
+        }
     }
     pub(super) fn hide_bot(&mut self, id: u64) {
         if let Some(r) = self.bot.page(id).rect.take() {
@@ -488,23 +527,48 @@ impl Desktop {
         } else {
             234.
         };
-        // Reserve the fully raised position once; never move choices under the mouse.
-        let mut safe = m;
-        let clearance = self.native.bottom_tray_height(m);
-        safe.work.h = (safe.work.h - clearance).max(1.);
-        let mut anchor = m.global(bounds);
-        if (self.bot.session.waiting() || self.bot.tip.picking || self.bot.editing)
-            && s.scene.dodo.events.perch.is_none()
-        {
-            let raised = (s.area.ground.bottom() - s.scene.ledges.ground.y) * m.ratio();
-            anchor.y -= (clearance - raised).max(0.);
-        }
+        #[cfg(target_os = "macos")]
+        let (safe, anchor) = (avoid_dock(m, s.area.dock), m.global(bounds));
+        #[cfg(windows)]
+        let (safe, anchor) = {
+            // Reserve the fully raised position once; never move choices under the mouse.
+            let mut safe = m;
+            let clearance = self.native.bottom_tray_height(m);
+            safe.work.h = (safe.work.h - clearance).max(1.);
+            let mut anchor = m.global(bounds);
+            if (self.bot.session.waiting() || self.bot.tip.picking || self.bot.editing)
+                && s.scene.dodo.events.perch.is_none()
+            {
+                let raised = (s.area.ground.bottom() - s.scene.ledges.ground.y) * m.ratio();
+                anchor.y -= (clearance - raised).max(0.);
+            }
+            (safe, anchor)
+        };
         self.show_bot(TIP, place(safe, Some(anchor), height));
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_dock_uses_screen_points_and_never_subtracts_twice() {
+        use crate::geometry::{Dock, Edge};
+        let bounds = Rect::new(-1440., -50., 1440., 900.);
+        let m = Monitor { id: 4, bounds, work: bounds, dpi: 2., windows: false, primary: false };
+        for (edge, rect) in [
+            (Edge::Bottom, Rect::new(360., 830., 720., 70.)),
+            (Edge::Left, Rect::new(0., 100., 70., 640.)),
+            (Edge::Right, Rect::new(1370., 100., 70., 640.)),
+        ] {
+            let dock = Some(Dock { edge, rect });
+            let safe = avoid_dock(m, dock);
+            assert_eq!(avoid_dock(safe, dock).work, safe.work);
+            assert!(!safe.work.overlaps(m.global(rect)));
+            assert_eq!(place(safe, None, 760.).w, 1040.);
+            assert_eq!(place(safe, Some(m.global(rect)), 398.).w, 338.);
+        }
+    }
     #[test]
     fn popup_stays_inside_scaled_work_area() {
         for left in [-1920., 0.] {
@@ -535,6 +599,7 @@ mod tests {
             }
         }
     }
+    #[cfg(windows)]
     #[test]
     #[ignore = "requires interactive Windows desktop and WebView2"]
     fn native_bot_windows() {
@@ -589,6 +654,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "requires interactive Windows desktop and WebView2"]
     fn native_window_pickers() {

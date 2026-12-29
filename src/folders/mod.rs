@@ -156,6 +156,29 @@ pub struct Identity {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     extended: Option<(u64, [u8; 16])>,
 }
+#[cfg(target_os = "macos")]
+pub(crate) fn hold_workspace(dir: &Path, profile: &Path) -> io::Result<(Identity, Vec<fs::File>)> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let identity = mac::identity(dir)?;
+    // 目录句柄在改名后仍指向原目录，不能只凭句柄判断当前路径是否安全。
+    let file = fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(dir)?;
+    let meta = file.metadata()?;
+    if identity.volume != meta.dev() || identity.file != meta.ino() {
+        return Err(invalid());
+    }
+    for parent in profile.ancestors().filter(|p| p.parent().is_some()) {
+        if mac::identity(parent)? == identity {
+            return Err(invalid());
+        }
+    }
+    if mac::identity(dir)? != identity {
+        return Err(invalid());
+    }
+    Ok((identity, vec![file]))
+}
 #[cfg(windows)]
 pub(crate) fn hold_workspace(dir: &Path, profile: &Path) -> io::Result<(Identity, Vec<fs::File>)> {
     let handles = win::hold(dir)?;

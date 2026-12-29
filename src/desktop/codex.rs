@@ -4,7 +4,6 @@ use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     io::{self, BufRead, BufReader, Write},
-    os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::mpsc::{self, Receiver, Sender},
@@ -13,9 +12,35 @@ use std::{
 };
 
 mod approval;
+#[cfg(target_os = "macos")]
+mod mac_cli;
 mod models;
 mod policy;
 pub(super) use models::Router;
+
+fn cli_command(exe: &Path, cwd: &Path) -> Command {
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = Command::new(exe);
+        cmd.creation_flags(0x08000000);
+        cmd
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = mac_cli::command(exe, cwd);
+    cmd.current_dir(cwd);
+    cmd
+}
+
+fn stop_child(child: &mut Child) {
+    #[cfg(target_os = "macos")]
+    if matches!(child.try_wait(), Ok(None)) {
+        // 子进程启动时独占进程组，停止时一并收回其工具进程。
+        unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
 
 struct Pipe {
     child: Option<Child>,
@@ -25,16 +50,21 @@ struct Pipe {
 impl Drop for Pipe {
     fn drop(&mut self) {
         if let Some(child) = &mut self.child {
-            let _ = child.kill();
-            let _ = child.wait();
+            stop_child(child);
         }
     }
 }
 impl Pipe {
     fn spawn(cwd: &Path) -> io::Result<Self> {
-        Self::launch(cwd, &Self::executable()?)
+        Self::launch(cwd, &Self::executable(cwd)?)
     }
-    fn executable() -> io::Result<PathBuf> {
+    #[cfg(target_os = "macos")]
+    fn executable(cwd: &Path) -> io::Result<PathBuf> {
+        mac_cli::executable("codex", cwd)
+            .ok_or_else(|| io::Error::other("未找到可执行的 codex，请安装 Codex CLI 后重试"))
+    }
+    #[cfg(windows)]
+    fn executable(_cwd: &Path) -> io::Result<PathBuf> {
         // Resolve from PATH rather than searching the chosen project for an executable.
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
             .filter(|p| p.is_absolute())
@@ -47,10 +77,8 @@ impl Pipe {
             .ok_or_else(|| io::Error::other("找不到 codex.exe，请安装 Codex CLI 并登录后重试"))
     }
     fn launch(cwd: &Path, exe: &Path) -> io::Result<Self> {
-        let mut child = Command::new(exe)
+        let mut child = cli_command(exe, cwd)
             .args(["app-server", "--stdio"])
-            .current_dir(cwd)
-            .creation_flags(0x08000000)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -92,6 +120,8 @@ impl Pipe {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Call {
     Init,
+    #[cfg(target_os = "macos")]
+    Account,
     Resume,
     Create,
     Turn,
@@ -102,6 +132,8 @@ impl Call {
     fn method(self) -> &'static str {
         match self {
             Self::Init => "initialize",
+            #[cfg(target_os = "macos")]
+            Self::Account => "account/read",
             Self::Resume => "thread/resume",
             Self::Create => "thread/start",
             Self::Turn => "turn/start",
@@ -232,16 +264,16 @@ fn delegate_tool() -> Value {
             "properties":{"task":{"type":"string","minLength":1,"maxLength":4000}},
             "required":["task"]}})
 }
+fn project_root() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()?
+        .ancestors()
+        .find(|p| p.join(".git").exists())
+        .map(Path::to_owned)
+}
 impl Session {
     pub fn new(root: &Path) -> Self {
-        let cwd = std::env::current_exe()
-            .ok()
-            .and_then(|exe| {
-                exe.ancestors()
-                    .find(|p| p.join(".git").exists())
-                    .map(Path::to_owned)
-            })
-            .unwrap_or_else(|| root.join("workspace"));
+        let cwd = project_root().unwrap_or_else(|| root.join("workspace"));
         Self {
             pipe: None,
             policy: Default::default(),
@@ -333,7 +365,7 @@ impl Session {
             return;
         }
         match std::fs::create_dir_all(&self.cwd).and_then(|_| {
-            let exe = Pipe::executable()?;
+            let exe = Pipe::executable(&self.cwd)?;
             let pin = policy::verified_executable(&exe);
             self.policy.verified = pin.is_some();
             Pipe::launch(&self.cwd, &exe)
@@ -895,6 +927,8 @@ impl Session {
             let error = v["error"]["message"].as_str().unwrap_or("Codex 请求失败");
             match kind {
                 Call::Init => self.disconnect(error),
+                #[cfg(target_os = "macos")]
+                Call::Account => self.disconnect("无法读取 Codex 登录状态，请核对 CLI 版本后重连"),
                 Call::Resume => self.resume_failed(error),
                 Call::Stop if self.policy_blocked => {
                     self.disconnect("设置已改变，未能确认停止，请重连")
@@ -931,19 +965,19 @@ impl Session {
                 if !self.write(json!({"method":"initialized"})) {
                     return true;
                 }
-                self.refresh();
-                if !self.error.is_empty() {
-                    return true;
-                }
-                let skip = self.recovery == Recovery::Fresh;
-                self.recovery = Recovery::Normal;
-                if !skip && let Some((thread, has_tool)) = self.saved_session() {
-                    self.has_delegate_tool = has_tool;
-                    self.thread = thread;
-                    self.thread_start(true);
-                } else {
-                    self.ready = true;
-                    self.status = "就绪".into();
+                #[cfg(target_os = "macos")]
+                self.call(Call::Account, json!({"refreshToken": false}));
+                #[cfg(windows)]
+                self.connected();
+            }
+            #[cfg(target_os = "macos")]
+            Call::Account => {
+                match result["requiresOpenaiAuth"].as_bool() {
+                    Some(true) if result["account"].is_null() => {
+                        self.disconnect("Codex 尚未登录，请在终端执行 codex login 后重连")
+                    }
+                    Some(_) => self.connected(),
+                    None => self.disconnect("无法核对 Codex 账号状态，请检查 CLI 版本"),
                 }
             }
             Call::Resume | Call::Create => self.thread_ready(kind, result),
@@ -954,6 +988,22 @@ impl Session {
             Call::Limits => unreachable!(),
         }
         true
+    }
+    fn connected(&mut self) {
+        self.refresh();
+        if !self.error.is_empty() {
+            return;
+        }
+        let skip = self.recovery == Recovery::Fresh;
+        self.recovery = Recovery::Normal;
+        if !skip && let Some((thread, has_tool)) = self.saved_session() {
+            self.has_delegate_tool = has_tool;
+            self.thread = thread;
+            self.thread_start(true);
+        } else {
+            self.ready = true;
+            self.status = "就绪".into();
+        }
     }
     fn resume_failed(&mut self, error: &str) {
         self.policy.clear();

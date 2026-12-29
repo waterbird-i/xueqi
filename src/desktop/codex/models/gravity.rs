@@ -4,7 +4,12 @@ use super::*;
 use std::io::Read;
 use std::time::Duration;
 
-fn executable() -> Option<PathBuf> {
+#[cfg(target_os = "macos")]
+fn executable(dir: &Path) -> Option<PathBuf> {
+    mac_cli::executable("agy", dir)
+}
+#[cfg(windows)]
+fn executable(_dir: &Path) -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(|p| PathBuf::from(p).join(r"agy\bin\agy.exe"))
         .into_iter()
@@ -15,10 +20,8 @@ fn executable() -> Option<PathBuf> {
         .find(|p| p.is_absolute() && p.is_file())
 }
 fn cli(exe: &Path, dir: &Path) -> Command {
-    let mut cmd = Command::new(exe);
-    cmd.current_dir(dir)
-        .creation_flags(0x08000000)
-        .env("NO_COLOR", "1")
+    let mut cmd = cli_command(exe, dir);
+    cmd.env("NO_COLOR", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -78,7 +81,12 @@ fn models(raw: &str) -> Vec<Model> {
     }
     items
 }
-fn read_cli(exe: &Path, dir: &Path, args: &[&str]) -> io::Result<(bool, String)> {
+fn read_cli(
+    exe: &Path,
+    dir: &Path,
+    args: &[&str],
+    cancel: &Receiver<()>,
+) -> io::Result<(bool, String)> {
     let mut child = cli(exe, dir).args(args).spawn()?;
     let out = child.stdout.take().unwrap();
     let reader = thread::spawn(move || {
@@ -87,7 +95,17 @@ fn read_cli(exe: &Path, dir: &Path, args: &[&str]) -> io::Result<(bool, String)>
     });
     let start = Instant::now();
     loop {
-        if let Some(status) = child.try_wait()? {
+        let status = match child.try_wait() {
+            Ok(status) => status,
+            Err(error) => {
+                stop_child(&mut child);
+                return Err(error);
+            }
+        };
+        // 后台子进程也可能持有 stdout，退出或取消时不能无限等待读取线程。
+        if let Some(status) = status
+            && reader.is_finished()
+        {
             return Ok((
                 status.success(),
                 reader
@@ -95,24 +113,29 @@ fn read_cli(exe: &Path, dir: &Path, args: &[&str]) -> io::Result<(bool, String)>
                     .unwrap_or_else(|_| Err(io::Error::other("read")))?,
             ));
         }
-        if start.elapsed().as_secs() >= 12 {
-            let _ = child.kill();
-            let _ = child.wait();
+        if start.elapsed().as_secs() >= 12
+            || !matches!(
+                cancel.recv_timeout(Duration::from_millis(70)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            )
+        {
+            stop_child(&mut child);
             return Err(io::ErrorKind::TimedOut.into());
         }
-        thread::sleep(Duration::from_millis(70));
     }
 }
 type Discovery = Result<(PathBuf, Vec<Model>), &'static str>;
 const SIGN_IN: &str = "请先登录 Antigravity CLI，再刷新列表";
-fn discover_at(exe: PathBuf, dir: &Path) -> Discovery {
+fn discover_at(dir: &Path, cancel: &Receiver<()>) -> Discovery {
     std::fs::create_dir_all(dir).map_err(|_| "无法创建独立工作目录")?;
-    let (signed_in, _) =
-        read_cli(&exe, dir, &["login", "--status"]).map_err(|_| "无法检查 Antigravity 登录状态")?;
+    let exe = executable(dir).ok_or("未找到可执行的 agy，请安装并登录 Antigravity CLI")?;
+    let (signed_in, _) = read_cli(&exe, dir, &["login", "--status"], cancel)
+        .map_err(|_| "无法检查 Antigravity 登录状态")?;
     if !signed_in {
         return Err(SIGN_IN);
     }
-    let (ok, raw) = read_cli(&exe, dir, &["models"]).map_err(|_| "读取 Antigravity 模型超时")?;
+    let (ok, raw) = read_cli(&exe, dir, &["models"], cancel)
+        .map_err(|_| "读取 Antigravity 模型超时")?;
     let list = models(&raw);
     if !ok || list.is_empty() {
         return Err("未获取到可用模型，请检查登录和 CLI 版本");
@@ -205,8 +228,7 @@ struct Run {
 }
 impl Drop for Run {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        stop_child(&mut self.child);
     }
 }
 impl Run {
@@ -256,11 +278,25 @@ impl Run {
     }
 }
 
+struct Probe {
+    reply: Receiver<Discovery>,
+    cancel: Sender<()>,
+    worker: Option<thread::JoinHandle<()>>,
+}
+impl Drop for Probe {
+    fn drop(&mut self) {
+        let _ = self.cancel.send(());
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
 pub(super) struct Gravity {
     dir: PathBuf,
     exe: Option<PathBuf>,
     pub(super) catalog: Catalog,
-    probe: Option<Receiver<Discovery>>,
+    probe: Option<Probe>,
     login: Option<Child>,
     run: Option<Run>,
     pub(super) action: u64,
@@ -273,6 +309,13 @@ pub(super) struct Gravity {
     error: &'static str,
     tokens: Option<u64>,
     pub(super) proposal: Option<String>,
+}
+impl Drop for Gravity {
+    fn drop(&mut self) {
+        if let Some(login) = &mut self.login {
+            stop_child(login);
+        }
+    }
 }
 impl Gravity {
     pub(super) fn new(root: &Path) -> Self {
@@ -404,19 +447,29 @@ impl Gravity {
         if !self.needs_login() || self.running() {
             return;
         }
-        if let Some(exe) = executable() {
-            match Command::new(exe)
-                .arg("login")
-                .current_dir(&self.dir)
-                .creation_flags(0x10)
-                .spawn()
-            {
+        if let Some(exe) = executable(&self.dir) {
+            #[cfg(windows)]
+            let mut cmd = {
+                use std::os::windows::process::CommandExt;
+                let mut cmd = Command::new(exe);
+                cmd.current_dir(&self.dir).creation_flags(0x10);
+                cmd
+            };
+            #[cfg(target_os = "macos")]
+            let mut cmd = {
+                let mut cmd = cli(&exe, &self.dir);
+                cmd.stdout(Stdio::null());
+                cmd
+            };
+            match cmd.arg("login").spawn() {
                 Ok(child) => {
                     self.login = Some(child);
                     self.catalog = Catalog::default();
                 }
                 Err(_) => self.catalog.fail("无法打开登录窗口，请重试"),
             }
+        } else {
+            self.catalog.fail("未找到 agy，请重新检查 Antigravity CLI");
         }
     }
     pub(super) fn discover(&mut self) {
@@ -426,16 +479,16 @@ impl Gravity {
         self.catalog = Catalog::default();
         self.exe = None;
         self.error = "";
-        let Some(exe) = executable() else {
-            self.catalog
-                .fail("未找到 agy.exe，请安装并登录 Antigravity CLI");
-            return;
-        };
         let dir = self.dir.clone();
-        let (tx, rx) = mpsc::channel();
-        self.probe = Some(rx);
-        thread::spawn(move || {
-            let _ = tx.send(discover_at(exe, &dir));
+        let (tx, reply) = mpsc::channel();
+        let (cancel, rx) = mpsc::channel();
+        let worker = thread::spawn(move || {
+            let _ = tx.send(discover_at(&dir, &rx));
+        });
+        self.probe = Some(Probe {
+            reply,
+            cancel,
+            worker: Some(worker),
         });
     }
     pub(super) fn snapshot(&self, tip: bool) -> Value {
@@ -582,8 +635,8 @@ impl Gravity {
             self.discover();
             return true;
         }
-        if let Some(rx) = &self.probe {
-            let reply = match rx.try_recv() {
+        if let Some(probe) = &self.probe {
+            let reply = match probe.reply.try_recv() {
                 Ok(r) => r,
                 Err(mpsc::TryRecvError::Empty) => return false,
                 Err(_) => Err("读取模型失败，请重试"),

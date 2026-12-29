@@ -5,18 +5,37 @@ use std::fs::File;
 
 // 只有通过 BOT-WORKBENCH-PLAN 第 4 节的 Windows 沙箱、人工审核和重复越界实测后
 // 才能登记对应的 codex.exe。不能根据版本字符串或页面参数推断兼容性。
+#[cfg(windows)]
 const VERIFIED_WINDOWS_CLI: &[&str] = &[];
+// 每个平台独立验收。仅记录通过实际目录边界、联网和单次审批验证的原生程序。
+#[cfg(target_os = "macos")]
+const VERIFIED_MAC_CLI: &[&str] = &[];
 
 pub(super) fn verified_executable(exe: &Path) -> Option<File> {
-    if VERIFIED_WINDOWS_CLI.is_empty() {
+    #[cfg(windows)]
+    let verified = VERIFIED_WINDOWS_CLI;
+    #[cfg(target_os = "macos")]
+    let verified = VERIFIED_MAC_CLI;
+    if verified.is_empty() {
         return None;
     }
     use sha2::{Digest, Sha256};
-    use std::os::windows::fs::OpenOptionsExt;
-    let mut file = File::options().read(true).share_mode(1).open(exe).ok()?;
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(1);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let mut file = options.open(exe).ok()?;
     let mut hash = Sha256::new();
     io::copy(&mut file, &mut hash).ok()?;
-    VERIFIED_WINDOWS_CLI
+    verified
         .contains(&format!("{:x}", hash.finalize()).as_str())
         .then_some(file)
 }
@@ -166,6 +185,7 @@ mod tests {
         assert!(matches_policy(&base, cwd, true, false));
         for (k, v) in [
             ("networkAccess", json!(false)),
+            ("writableRoots", json!([])),
             ("writableRoots", json!([cwd, "other"])),
             ("excludeTmpdirEnvVar", json!(false)),
             ("excludeSlashTmp", Value::Null),

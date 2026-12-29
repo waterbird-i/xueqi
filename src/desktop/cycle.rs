@@ -381,7 +381,6 @@ impl Desktop {
             }
         }
         self.schedule()?;
-        #[cfg(windows)]
         if self.lab.is_none() {
             self.bot_tick();
         }

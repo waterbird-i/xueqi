@@ -5,6 +5,17 @@ use std::{fs, time::Duration};
 // Keep both halves of a local channel alive so poll() sees a connected server.
 pub(super) struct Fixture(Session, Receiver<Value>, Sender<Value>);
 impl Fixture {
+    fn confirm_initialization(&mut self) {
+        assert_eq!(self.packet()["method"], "initialized");
+        #[cfg(target_os = "macos")]
+        {
+            let account = self.packet();
+            assert_eq!(account["method"], "account/read");
+            assert_eq!(account["params"]["refreshToken"], false);
+            self.reply(&account, json!({"requiresOpenaiAuth":false}));
+        }
+    }
+
     fn packet(&self) -> Value {
         self.1.try_recv().expect("outgoing RPC")
     }
@@ -31,6 +42,25 @@ fn unconfirmed_new_cannot_rebind_the_saved_thread_or_accept_a_stale_stop() {
     s.reply(&req, same);
     assert!(!s.ready && s.accepted.is_none() && s.1.try_recv().is_err());
     assert_eq!(s.saved_thread().as_deref(), Some("T"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_sign_in_is_checked_before_restoring_or_sending() {
+    for account in [json!({"requiresOpenaiAuth":true,"account":null}), json!({})] {
+        let mut s = active();
+        end(&mut s, "completed");
+        s.ready = false;
+        s.call(Call::Init, json!({}));
+        let init = s.packet();
+        s.reply(&init, json!({}));
+        assert_eq!(s.packet()["method"], "initialized");
+        let check = s.packet();
+        assert_eq!(check["method"], "account/read");
+        s.reply(&check, account);
+        assert!(s.pipe.is_none() && !s.ready && !s.error.is_empty());
+        assert!(s.1.try_recv().is_err());
+    }
 }
 
 #[test]
@@ -239,7 +269,6 @@ fn active_revocation_preserves_this_turn_but_never_reuses_the_pipe() {
     assert!(!s.valid_settings(&params));
 }
 
-#[cfg(windows)]
 #[test]
 fn workspace_scope_is_checked_at_create_and_each_send() {
     let mut s = active();
@@ -276,6 +305,23 @@ fn workspace_scope_is_checked_at_create_and_each_send() {
         false,
     );
     assert!(!s.ready && s.pipe.is_none() && s.1.try_recv().is_err());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_workspace_rejects_aliases_and_profile_ancestors() {
+    use crate::folders::hold_workspace;
+    let s = active();
+    let profile = s.cwd.join("profile");
+    let project = s.cwd.join("project");
+    fs::create_dir(&profile).unwrap();
+    fs::create_dir(&project).unwrap();
+    let alias = s.cwd.join("alias");
+    std::os::unix::fs::symlink(&project, &alias).unwrap();
+    assert!(hold_workspace(&alias, &profile).is_err());
+    assert!(hold_workspace(&profile, &profile).is_err());
+    assert!(hold_workspace(&s.cwd, &profile).is_err());
+    assert!(hold_workspace(&project, &profile).is_ok());
 }
 
 #[test]
@@ -408,7 +454,7 @@ fn new_intent_and_old_pointer_survive_a_rejected_first_turn_and_disconnect() {
     s.call(Call::Init, json!({}));
     let init = s.packet();
     s.reply(&init, json!({}));
-    assert_eq!(s.packet()["method"], "initialized");
+    s.confirm_initialization();
     assert_eq!(s.packet()["method"], "account/rateLimits/read");
     assert!(s.ready && s.thread.is_empty() && s.accepted.is_none() && s.1.try_recv().is_err());
     assert_eq!(fs::read(&s.saved).unwrap(), old);
@@ -541,6 +587,9 @@ pub(super) fn active() -> Fixture {
         SERIAL.fetch_add(1, Ordering::Relaxed)
     ));
     fs::create_dir(&dir).unwrap();
+    // macOS 的 TMPDIR 常以 /var 开头，使用实际目录测试，另测路径别名会被拒绝。
+    #[cfg(target_os = "macos")]
+    let dir = dir.canonicalize().unwrap();
     let mut s = Session::new(&dir);
     s.cwd = dir;
     s.ready = true;
@@ -841,7 +890,7 @@ fn failure_and_reconnect_never_copy_history_into_another_thread() {
             s.call(Call::Init, json!({}));
             let init = s.packet();
             s.reply(&init, json!({}));
-            assert_eq!(s.packet()["method"], "initialized");
+            s.confirm_initialization();
             assert_eq!(s.packet()["method"], "account/rateLimits/read");
         }
         s.command(&json!({"kind":"new"}), false);
@@ -873,7 +922,7 @@ fn valid_resume_uses_only_the_saved_directory_and_matching_thread() {
         s.call(Call::Init, json!({}));
         let init = s.packet();
         s.reply(&init, json!({}));
-        assert_eq!(s.packet()["method"], "initialized");
+        s.confirm_initialization();
         assert_eq!(s.packet()["method"], "account/rateLimits/read");
         if matching {
             let resume = s.packet();

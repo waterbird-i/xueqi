@@ -99,7 +99,6 @@ macro_rules! original {
         })
     };
 }
-#[cfg(windows)]
 pub(crate) fn bot(bubble: bool) -> String {
     let css = concat!(
         include_str!("../view/bot.css"),

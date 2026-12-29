@@ -39,11 +39,16 @@ pub struct Air {
     pub to: f64,
     pub start_y: f64,
 }
+impl Air {
+    pub(super) const GRAVITY: f64 = 1850.;
+}
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Events {
     pub grab: Option<Grab>,
     #[serde(skip)]
     pub(crate) swing: Option<Swing>,
+    #[serde(skip)]
+    pub(super) flight_vx: f64,
     pub perch: Option<super::perch::Perch>,
     pub air: Option<Air>,
     pub current: Option<Action>,
@@ -56,6 +61,7 @@ impl Events {
     pub fn reset(&mut self) {
         self.grab = None;
         self.swing = None;
+        self.flight_vx = 0.;
         self.perch = None;
         self.air = None;
         self.current = None;
@@ -65,6 +71,7 @@ impl Events {
     }
     pub fn play(&mut self, name: Clip) {
         self.swing = None;
+        self.flight_vx = 0.;
         self.current = Some(Action { name, elapsed: 0. });
         self.idle = Idle::Blink;
         self.idle_at = None;
@@ -203,9 +210,14 @@ impl Companion {
         {
             a.to = safe_foot(g, a.to);
             let floor = g.crust(a.to);
-            a.y += a.vy * dt + 0.5 * 1850. * dt * dt;
-            a.vy += 1850. * dt;
-            let u = unit((a.y - a.start_y) / (floor - a.start_y).max(1.)).sqrt();
+            a.y += a.vy * dt + 0.5 * Air::GRAVITY * dt * dt;
+            a.vy += Air::GRAVITY * dt;
+            let u = if self.events.flight_vx != 0. {
+                // 横飞经过 Dock 时只在接近地面后修正落脚点。
+                unit(1. - (floor - a.y) / 68.)
+            } else {
+                unit((a.y - a.start_y) / (floor - a.start_y).max(1.)).sqrt()
+            };
             self.lx = a.from + (a.to - a.from) * u * u * (3. - 2. * u);
             self.goal = self.lx;
             if a.y >= floor {
@@ -218,7 +230,12 @@ impl Companion {
             }
         }
         if let Some(swing) = &mut self.events.swing {
-            swing.advance(dt, self.events.grab.map(|_| self.lx));
+            let held = self
+                .events
+                .grab
+                .and(self.events.air)
+                .map(|a| Point::new(self.lx, a.y));
+            swing.advance(dt, held);
             return true;
         }
         if let Some(a) = &mut self.events.current {
