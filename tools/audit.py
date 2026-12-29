@@ -13,12 +13,22 @@ ID = 'io.github.waterbird-i.xueqi.rust'
 LOADER = '86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5'
 FROZEN = {line.split('  ', 1)[1]: line.split('  ', 1)[0]
           for line in (ROOT / 'tools/frozen.sha256').read_text().splitlines()}
-# 独立于上游冻结清单的原图。服务图标来源见 NOTICE.md。
+# 独立于上游冻结清单的项目资源。服务图标来源见 NOTICE.md。
 LOCAL_ASSETS = {
     'assets/wechat-tip.png': 'a04ffde58cb3689a3463a854fc32e588df11b6d7e599a2c03f8189b9b69d3ca4',
     'assets/providers/codex.png': '2b792fd02073f49e90787a6da3aa18771371eab148c080988bcfb34f949c23ac',
     'assets/providers/antigravity.png': '193ba1805de11c23cd0c7a1df92aa0a886708e57350f6f7766100afe5befed73',
     'assets/providers/pi.svg': 'abd66e7868b2d24f0f0895f9237ee8a6dcb22337583b0dc54aeb595acecb4d6b',
+    # Metal 图集和坐标由 tools/metal-atlas.m 生成，当前版本见 950a72f。
+    'assets/metal-atlas.png': '9de7a447225274c880098a04dd004bc73cf23fc3b6f679b4754da82ec16705d6',
+    'assets/metal-regions.json': '2d2ac5c3ffbb6a51edca75fdef433314466abebff186c612a957dc7c80a7b981',
+    # 三语 README 的展示图片由 f01f254 引入。
+    'assets/readme/book.webp': 'f6511a142e4b84ad5f2e63a3fa6d1ae70e83db5b1d9aca3bac968640a14297ab',
+    'assets/readme/dodo-hat.png': 'efbfdf70db2c0d34af3ce81f79d999289cfca5b9291e258aaa3b649d8d7e9056',
+    'assets/readme/dodo-plow.webp': 'bd88645d9fcf8f4a934bc08945316df8222eec3f22b3158599842cfb654d821f',
+    'assets/readme/dodo-snowman.webp': '3e484892b797675563e79ae86adbd02022c3ab1c49a3678f8ae64e314e8ad926',
+    'assets/readme/stacking.webp': '0a6d7f9100d1611fa841f7dc4a944c04668712e74204db11d33bc718d2600e47',
+    'assets/readme/weather.webp': 'eb50a4a200546eba341a42709b29d7c4f5b44b51697e287273f483391c3614be',
 }
 # 每个编译入应用的展示文件都应有审阅目的和来源。源文件哈希相等只允许用于列出的展示资源。
 ART = {
