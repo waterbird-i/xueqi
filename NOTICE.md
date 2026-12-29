@@ -14,4 +14,6 @@ sh tools/frames.sh
 XQ_TMP="$(mktemp -d "$PWD/target/icons.XXXXXXXX")" python3 tools/icons.py
 ```
 
+dodo 浮窗使用的服务图标保存在 `assets/providers/`，仅用于识别对应服务。原图取自 [OpenAI Codex 产品页](https://openai.com/codex/)的[应用图标](https://images.ctfassets.net/kftzwdyauwt9/YgXvGzKvVcDvpJGOFyroe/777616dd860276400c9c955688dce373/codex-app.png.png?w=128)、[Google Antigravity 官网](https://antigravity.google/assets/image/antigravity-logo.png)和 [Pi 官网](https://pi.dev/logo-auto.svg)。
+
 依赖声明见 ThirdParty.txt（源码中位于 packaging/）。Windows 包另附 WebView2-LICENSE.txt。没有随包分发浏览器运行时。

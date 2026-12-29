@@ -106,13 +106,48 @@ pub(crate) fn bot(bubble: bool) -> String {
         include_str!("../view/delegate.css")
     );
     let icon = image("png", include_bytes!("../assets/dodo/idle.png"));
+    let provider_icons = if bubble {
+        format!(
+            ".bubble{{--codex-icon:url({});--antigravity-icon:url({});--pi-icon:url({})}}",
+            image("png", include_bytes!("../assets/providers/codex.png")),
+            image("png", include_bytes!("../assets/providers/antigravity.png")),
+            image("svg+xml", include_bytes!("../assets/providers/pi.svg")),
+        )
+    } else {
+        String::new()
+    };
     let mode = if bubble { "bubble" } else { "chat" };
     let mut out = format!(
-        r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">{CSP}<style>{css}</style></head><body class="{mode}"><header><img alt="dodo" src="{icon}"><div id="title">雪栖 · dodo</div><button id="close" title="收起">×</button></header>{START}"#
+        r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">{CSP}<style>{css}{provider_icons}</style></head><body class="{mode}"><header><img alt="dodo" src="{icon}"><div id="title">雪栖 · dodo</div><button id="close" title="收起">×</button></header>{START}"#
     );
     script!(&mut out, "bridge.js", "effort.js", "delegate.js", "bot.js");
     out.push_str("</script></body></html>");
     out
+}
+
+#[test]
+fn bot_bubble_embeds_provider_icons_offline() {
+    let bubble = bot(true);
+    let chat = bot(false);
+    for (provider, icon) in [
+        (
+            "codex",
+            image("png", include_bytes!("../assets/providers/codex.png")),
+        ),
+        (
+            "antigravity",
+            image("png", include_bytes!("../assets/providers/antigravity.png")),
+        ),
+        (
+            "pi",
+            image("svg+xml", include_bytes!("../assets/providers/pi.svg")),
+        ),
+    ] {
+        assert!(bubble.contains(&format!("--{provider}-icon:url({icon})")));
+        assert!(bubble.contains(&format!("var(--{provider}-icon)")));
+        assert!(!chat.contains(&icon));
+    }
+    assert!((bubble.encode_utf16().count() + 1) * 2 < 2 * 1024 * 1024);
 }
 
 pub fn panel(isolated: bool) -> String {

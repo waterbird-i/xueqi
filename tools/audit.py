@@ -13,9 +13,12 @@ ID = 'io.github.waterbird-i.xueqi.rust'
 LOADER = '86545b66cdb0603bc26b626fb9ad610cb6e71f28d468f5ea66df23b03dda96d5'
 FROZEN = {line.split('  ', 1)[1]: line.split('  ', 1)[0]
           for line in (ROOT / 'tools/frozen.sha256').read_text().splitlines()}
-# 本项目开发者提供的原图，独立于上游冻结清单。
+# 独立于上游冻结清单的原图。服务图标来源见 NOTICE.md。
 LOCAL_ASSETS = {
     'assets/wechat-tip.png': 'a04ffde58cb3689a3463a854fc32e588df11b6d7e599a2c03f8189b9b69d3ca4',
+    'assets/providers/codex.png': '2b792fd02073f49e90787a6da3aa18771371eab148c080988bcfb34f949c23ac',
+    'assets/providers/antigravity.png': '193ba1805de11c23cd0c7a1df92aa0a886708e57350f6f7766100afe5befed73',
+    'assets/providers/pi.svg': 'abd66e7868b2d24f0f0895f9237ee8a6dcb22337583b0dc54aeb595acecb4d6b',
 }
 # 每个编译入应用的展示文件都应有审阅目的和来源。源文件哈希相等只允许用于列出的展示资源。
 ART = {
